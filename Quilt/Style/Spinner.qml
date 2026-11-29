@@ -1,44 +1,33 @@
 import QtQuick
 import QtQuick.Shapes
-import "Paint.js" as Paint
+import Quilt.Style
 
-// The turning wheel of a busy indicator. It turns while `running`. A theme
-// redraws it with `skins.spinner`; that painter animates itself, and stops
-// when the host's `running` goes false. Provisional.
-//
-// Used by BusyIndicator. This is a *host* (see Paint.js).
-Item {
+// A busy indicator's turning arc, in the theme's spinner ink (Part.Spinner)
+// unless `color` is set. A theme can draw its own with a painter.
+Part {
     id: spinner
 
     property bool running: false
-    property color color: Theme.textSecondary
+    property color strokeColor: ink     // the arc's colour
 
-    readonly property Component painter: Theme.skins.spinner
-    readonly property bool skinned: painter !== null
+    kind: Part.Spinner
 
-    // The painter, created on demand (see Paint.js).
-    property Item _painted: null
-    onPainterChanged: Paint.apply(spinner, painter)
-    Component.onCompleted: if (painter) Paint.apply(spinner, painter)
-
-    // Quilt's own look: a 3/4 circle drawn at 16 x 16 and scaled to fit, rotating.
     Shape {
         anchors.centerIn: parent
-        visible: !spinner.skinned
         width: 16
         height: 16
         scale: Math.min(spinner.width, spinner.height) / 16
+        visible: !spinner.style || !spinner.style.painter
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
-            strokeColor: spinner.color
+            strokeColor: spinner.strokeColor
             strokeWidth: 1.8
             fillColor: "transparent"
             capStyle: ShapePath.RoundCap
             PathAngleArc { centerX: 8; centerY: 8; radiusX: 6; radiusY: 6; startAngle: 0; sweepAngle: 270 }
         }
-        // On the render thread: a spinner that freezes says "crashed".
         RotationAnimator on rotation {
-            running: spinner.running && !spinner.skinned
+            running: spinner.running && spinner.visible
             from: 0
             to: 360
             duration: 800

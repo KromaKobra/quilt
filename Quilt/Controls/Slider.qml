@@ -18,6 +18,9 @@ import Quilt.Style
 T.Control {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property real value: 0
     property real from: 0
     property real to: 1
@@ -64,7 +67,7 @@ T.Control {
     function valueAt(fraction: real): real { return _snap(from + (to - from) * fraction); }
 
     readonly property bool _locked: edit.readOnly || edit.driven || !enabled
-    readonly property real _thumb: 12   // the thumb's size in pixels
+    readonly property real _thumb: control.theme.metrics.thumbSize   // the thumb's size in pixels
     // How far the thumb's centre can travel: the track minus one thumb.
     readonly property real _travel: (horizontal ? availableWidth : availableHeight) - _thumb
     property real _grab: 0   // where on the thumb it was grabbed, so it doesn't jump to the pointer
@@ -111,8 +114,8 @@ T.Control {
         }
     }
 
-    implicitWidth: horizontal ? 140 : Theme.controlHeight
-    implicitHeight: horizontal ? Theme.controlHeight : 140
+    implicitWidth: horizontal ? 140 : control.theme.metrics.controlHeight
+    implicitHeight: horizontal ? control.theme.metrics.controlHeight : 140
     activeFocusOnTab: true
     focusPolicy: Qt.TabFocus
     opacity: enabled ? 1 : 0.4
@@ -143,12 +146,13 @@ T.Control {
 
     contentItem: Item {
         // The track, filled from the start of the range to the thumb
-        Track {
+        TrackPart {
             id: track
+            theme: control.theme
             x: control.horizontal ? 0 : Math.round((parent.width - width) / 2)
             y: control.horizontal ? Math.round((parent.height - height) / 2) : 0
-            width: control.horizontal ? parent.width : 4
-            height: control.horizontal ? 4 : parent.height
+            width: control.horizontal ? parent.width : control.theme.metrics.trackThickness
+            height: control.horizontal ? control.theme.metrics.trackThickness : parent.height
             horizontal: control.horizontal
             position: control.position
             inset: control._thumb / 2
@@ -167,12 +171,14 @@ T.Control {
             y: control.horizontal ? track.y - 3 : Math.round(parent.height - control._thumb / 2 - at * control._travel)
             width: control.horizontal ? 1 : 10
             height: control.horizontal ? 10 : 1
-            color: Theme.textTertiary
+            color: control.theme.palette.textTertiary
             z: -1
         }
 
-        Thumb {
+        Part {
             id: thumb
+            kind: Part.SliderThumb
+            theme: control.theme
             // The thumb grows by 2 px when hovered or pressed.
             property real grow: mouse.containsMouse || mouse.pressed ? 2 : 0
             x: (control.horizontal ? control.position * control._travel
@@ -185,7 +191,7 @@ T.Control {
             hovered: mouse.containsMouse
             pressed: mouse.pressed
             focused: control.visualFocus
-            Behavior on grow { NumberAnimation { duration: Theme.durationFast } }
+            Behavior on grow { NumberAnimation { duration: control.theme.motion.durationFast } }
         }
     }
 

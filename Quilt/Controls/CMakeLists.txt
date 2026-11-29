@@ -12,7 +12,7 @@ set_source_files_properties(ValueEdit.qml FieldFrame.qml Caret.qml ColorPicker.q
 
 # A static library holding the compiled module. qt_add_qml_module lists
 # every file of the module; Qt's tools then precompile the QML and embed it.
-qt_add_library(quiltcontrols STATIC)
+qt_add_library(quiltcontrols ${QUILT_LIBRARY_TYPE})
 qt_add_qml_module(quiltcontrols
     URI Quilt.Controls
     VERSION 1.0

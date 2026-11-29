@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quilt.Style
 
 // A tooltip for its parent that only exists while it is wanted:
 //

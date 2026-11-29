@@ -33,7 +33,16 @@ ApplicationWindow {
     minimumHeight: Math.max(120, area.minimumHeight)
     // The window title: the titles of the visible tabs, joined with " · ".
     title: area.title
-    color: manager.style.background
+    color: window.theme.palette.canvas
+
+    // A pop-out draws in the main area's theme, ThemeScope included: a
+    // window has no enclosing scope of its own.
+    readonly property ThemeInstance _mainTheme: manager.mainArea ? manager.mainArea.theme : null
+    ThemeScope.spec: _mainTheme ? _mainTheme.spec : null
+    ThemeScope.dark: _mainTheme ? _mainTheme.dark : Theme.dark
+    ThemeScope.overrides: _mainTheme ? _mainTheme.overrides : ({})
+    // The theme the window itself draws in (its background).
+    readonly property ThemeInstance theme: ThemeScope.instance
 
     // `Binding on palette { when: ...; value: ... }` sets palette to `value`
     // while `when` is true. Here: copy the main window's palette and font.

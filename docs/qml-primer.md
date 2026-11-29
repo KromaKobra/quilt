@@ -40,29 +40,32 @@ Where step-by-step logic is needed (react to a click, compute a layout), QML emb
 
 ## 2. The shape of a QML file
 
-**Every `.qml` file defines one new type**, named after the file. `Quilt/Style/Rule.qml` defines the type `Rule`, which any file importing `Quilt.Style` can then use as `Rule { }`.
+**Every `.qml` file defines one new type**, named after the file. `Quilt/Style/CheckPart.qml` defines the type `CheckPart`, which any file importing `Quilt.Style` can then use as `CheckPart { }`.
 
-Here is `Rule.qml` (comments trimmed), with its parts labelled:
+Here is `CheckPart.qml` (comments trimmed), with its parts labelled:
 
 ```qml
 import QtQuick                       // ① imports: which types this file can use
-import "Paint.js" as Paint           //    (a JavaScript file, used as Paint.xxx)
+import Quilt.Style
 
-// A separator: between menu rows…   // ② a header comment saying what the type is
-Rectangle {                          // ③ the root object: a Rule IS a Rectangle, plus…
-    id: rule                         // ④ a name for this object inside the file
+// A checkbox's box and its tick…    // ② a header comment saying what the type is
+Part {                               // ③ the root object: a CheckPart IS a Part, plus…
+    id: box                          // ④ a name for this object inside the file
 
-    property color ink: Theme.border // ⑤ new properties
-    property bool vertical: height > width
+    property bool on: false          // ⑤ new properties
+    property bool mixed: false
+    property bool readOnly: false
 
-    readonly property Component painter: Theme.skins.rule
-    readonly property bool skinned: painter !== null
+    kind: Part.CheckBox              // ⑥ settings of inherited properties
+    checked: on
+    opacity: readOnly ? 0.6 : 1
 
-    color: skinned ? "transparent" : ink   // ⑥ settings of inherited properties
-
-    property Item _painted: null
-    onPainterChanged: Paint.apply(rule, painter)              // ⑦ signal handlers
-    Component.onCompleted: if (painter) Paint.apply(rule, painter)
+    Icon {                           // ⑦ child objects
+        anchors.centerIn: parent
+        visible: box.on
+        name: box.mixed ? "dash" : "check"
+    }
+    onOnChanged: console.log("ticked:", on)     // ⑧ signal handlers (not in the real file)
 }
 ```
 
@@ -141,7 +144,7 @@ Rectangle {
 }
 ```
 
-You never write "when the size changes, update the rectangle": the binding *is* that rule. In Quilt this is how the theme works: every colour is `property color accent: _look().accent`, so assigning a new theme to `Theme.spec` repaints the whole app without a single update call.
+You never write "when the size changes, update the rectangle": the binding *is* that rule. In Quilt this is how the theme works: every control's colours are bindings such as `color: control.theme.palette.text`, so assigning a new theme to `Theme.spec` (which gives every control a new `theme`) repaints the whole app without a single update call.
 
 A binding can be a **block** of JavaScript; whatever it `return`s is the value:
 
@@ -356,7 +359,7 @@ Qt's controls come in two layers: **templates** (`import QtQuick.Templates as T`
 
 ```qml
 T.Button {                             // the template: behaviour
-    background: Face { … }             // Quilt: what's drawn behind
+    background: Part { kind: Part.Button }   // Quilt: what's drawn behind
     contentItem: Item { … }            // Quilt: what's drawn inside (the label)
 }
 ```
@@ -382,13 +385,13 @@ singleton Expression 1.0 Expression.qml  # a singleton (see below)
 internal ValueEdit ValueEdit.qml         # usable only by files in this module
 ```
 
-**Singletons.** A file starting with `pragma Singleton` (and marked `singleton` in qmldir) has exactly **one shared instance**, used by its type name without declaring it: `Theme.accent`, `Expression.evaluate(…)`, `Clipboard.copy(…)`.
+**Singletons.** A file starting with `pragma Singleton` (and marked `singleton` in qmldir) has exactly **one shared instance**, used by its type name without declaring it: `Theme.dark`, `Expression.evaluate(…)`, `Clipboard.copy(…)`. (`Theme` is a singleton written in C++ rather than in a file.)
 
-**JavaScript files.** `import "LayoutTree.js" as Tree` loads a `.js` file; its functions are then called as `Tree.computeLayout(…)`. A `.js` file starting with `.pragma library` is shared by the whole app (one copy of its variables) instead of one copy per importing file. Quilt's `.js` files (`LayoutTree.js`, `Expr.js`, `Paint.js`, `Icons.js`, `ColorUtil.js`) are all libraries of plain functions.
+**JavaScript files.** `import "LayoutTree.js" as Tree` loads a `.js` file; its functions are then called as `Tree.computeLayout(…)`. A `.js` file starting with `.pragma library` is shared by the whole app (one copy of its variables) instead of one copy per importing file. Quilt's `.js` files (`LayoutTree.js`, `Expr.js`, `Icons.js`, `ColorUtil.js`) are all libraries of plain functions.
 
 **`pragma ComponentBehavior: Bound`** at the top of a file makes delegates and inline components stricter about what they can see from the surrounding file. It lets Qt's compiler check and optimise them. You can ignore it when reading.
 
-**`CMakeLists.txt`** files are only for building Quilt into a C++ program ([docking guide §1](integration.md#option-b-compiled-qml-module-cmake)). Loading Quilt from its folder doesn't use them.
+**`CMakeLists.txt`** files build Quilt: into a C++ program, or as plugins in `build/quilt/qml` for `qml` and the tests ([docking guide §1](integration.md#1-add-quilt-to-your-project)). The theme engine in `Quilt/Style/native/` is C++, so Quilt is always built before it runs. **Attached properties** such as `ThemeScope.dark: true` or `Layout.fillWidth` set something about an object that its own type doesn't have; QML attaches a helper object to it.
 
 ## 16. Quilt's own conventions
 
@@ -400,7 +403,7 @@ internal ValueEdit ValueEdit.qml         # usable only by files in this module
 | Marker properties: `isQuiltInspector`, `isQuiltSection` | A row finds its section and inspector by walking up its parents until it meets an object with that property set to true |
 | Assigning a new array instead of changing one: `windows = windows.concat([win])` | So that bindings notice ([section 5](#5-bindings-the-central-idea)) |
 | `revision` counters and `_tree(revision)` | Making bindings re-run when plain JavaScript data changes ([section 5](#5-bindings-the-central-idea)) |
-| "Host" types and "painters" in `Quilt/Style` | Each drawn part has a host that draws Quilt's look; a theme may supply a painter that draws it instead. `Paint.js` explains the pattern |
+| `readonly property ThemeInstance theme: ThemeScope.instance` at a control's root | The control reads its theme once, there, and passes it to its parts (`Part { theme: control.theme }`) and icons. [theming.md](theming.md) explains parts and themes |
 | Comments | Each file starts with what it is and how it works; properties carry a short note; non-obvious code says *why* |
 
 ## 17. Learning more

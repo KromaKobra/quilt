@@ -7,20 +7,23 @@ import Quilt.Style
 //   iconName  an Icon name shown before the text
 //
 // Built on T.Button (Qt's template: clicked(), pressed/down, checkable,
-// keyboard activation, accessibility). Quilt supplies the look: a Face
+// keyboard activation, accessibility). Quilt supplies the look: a Part
 // background and a content row of an optional Icon and the text.
 T.Button {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property bool primary: false
     property string iconName
 
-    // The colour of the label and icon.
-    readonly property color _ink: !enabled ? Theme.textTertiary : primary ? Theme.accentInk : Theme.text
+    // The colour of the label and icon: the theme's ink for this button.
+    readonly property color _ink: face.ink
 
     // The standard template sizing rule (see Quilt/Style/Menu.qml).
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Theme.controlHeight
+    implicitHeight: control.theme.metrics.controlHeight
 
     horizontalPadding: 12
     verticalPadding: 0
@@ -28,21 +31,22 @@ T.Button {
     hoverEnabled: true
     opacity: enabled ? 1 : 0.5
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
 
     // A checkable button goes back to showing what its `checked` is bound to.
     onToggled: Qt.callLater(rebind.refresh)
     Rebind { id: rebind; target: control; property: "checked" }
 
-    // Pressed, the face and its label sink (Theme.pressTravel); what
+    // Pressed, the face and its label sink (control.theme.motion.pressTravel); what
     // takes the click stays put.
     // A Translate is a transform that shifts an item; both the background and
     // the content use this one, so they sink together.
-    Translate { id: travel; y: control.down ? Theme.pressTravel : 0 }
+    Translate { id: travel; y: control.down ? control.theme.motion.pressTravel : 0 }
 
     contentItem: Item {
         transform: travel
+        scale: face.squish                  // squeezed with the face, in a theme whose press squeezes
         implicitWidth: row.implicitWidth
         implicitHeight: row.implicitHeight
         Row {
@@ -50,6 +54,7 @@ T.Button {
             anchors.centerIn: parent
             spacing: control.spacing
             Icon {
+                theme: control.theme
                 anchors.verticalCenter: parent.verticalCenter
                 visible: control.iconName !== ""
                 name: control.iconName
@@ -61,16 +66,18 @@ T.Button {
                 // "&Save" marks a mnemonic letter; show it without the &.
                 text: control.text.replace(/&(.)/g, "$1")
                 font: control.font
-                renderType: Theme.textRenderType
+                renderType: control.theme.type.textRenderType
                 color: control._ink
             }
         }
     }
 
-    background: Face {
+    background: Part {
+        id: face
         implicitWidth: 24
         transform: travel
-        role: control.primary ? Face.Primary : Face.Button
+        kind: control.primary ? Part.PrimaryButton : Part.Button
+        theme: control.theme
         hovered: control.hovered
         pressed: control.down
         checked: control.checked

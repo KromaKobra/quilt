@@ -21,6 +21,9 @@ import Quilt.Style
 T.Control {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property var value: [0, 0, 0]           // the vector; see above for the kinds accepted
     property var labels                     // default: X Y Z W, or W H for a size
     property bool linkable: false           // show the chain toggle
@@ -160,7 +163,7 @@ T.Control {
     }
 
     implicitWidth: 180
-    implicitHeight: _stacked ? count * Theme.controlHeight + (count - 1) * 4 : Theme.controlHeight
+    implicitHeight: _stacked ? count * control.theme.metrics.controlHeight + (count - 1) * 4 : control.theme.metrics.controlHeight
     opacity: enabled ? 1 : 0.4
 
     Accessible.role: Accessible.Grouping
@@ -223,7 +226,7 @@ T.Control {
             width: 20
             visible: control.linkable
             iconName: control.linked ? "link" : "unlink"
-            color: control.linked ? Theme.accent : Theme.textTertiary
+            color: control.linked ? control.theme.palette.accent : control.theme.palette.textTertiary
             tip: control.linked ? qsTr("Proportions are kept") : qsTr("Keep proportions")
             onClicked: control.linked = !control.linked
         }

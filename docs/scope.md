@@ -44,8 +44,8 @@ Quilt.Style  ◄──  Quilt            (docking)
 The rules between layers:
 
 - **Each layer works without the ones beside or above it.** An app can use docking with its own controls, or the controls with no docking at all. Docking never imports `Quilt.Controls`.
-- **Everything still lives in the one `Quilt/` folder.** `Quilt/Style/`, `Quilt/Controls/` and `Quilt/Params/` are subfolders, so "copy one folder" stays true. An app that wants less deletes `Controls/` or `Params/`.
-- **One theme.** `DockStyle` keeps working as it does today, but its defaults come from `Quilt.Style`, so docking and controls match without any setup.
+- **Everything still lives in the one `Quilt/` folder.** `Quilt/Style/`, `Quilt/Controls/` and `Quilt/Params/` are subfolders; the bundled themes are a separate folder, `themes/`, kept as a submodule. An app that wants less deletes `Controls/` or `Params/`.
+- **One theme engine.** Docking and controls draw every themed surface through `Quilt.Style`'s parts, so they match under any theme without setup. `DockStyle` keeps docking's sizes and timings.
 
 ## Who uses Quilt
 
@@ -134,7 +134,7 @@ These are the app's job, or another library's. Where a hook exists, it is named.
 | Touch-first or mobile UI | Tool apps are pointer and keyboard driven; a touch grammar would be a second design | Pen input works as a mouse |
 | Qt Widgets apps, other toolkits | Quilt is Qt Quick | None |
 | Bundled fonts | Size and licensing; the platform font is the default | A font token |
-| Native (C++) code in the core | Breaks "copy one folder, no build step" | See [decision 6](#decisions) |
+| Native (C++) code beyond the theme engine | Each native piece is a build dependency | See decisions [6](#decisions) and [8](#decisions) |
 
 **Deferred, not rejected.** These pass the scope test but are not needed for a first complete release: matrix field (`MatrixField`, designed in [controls.md](controls.md#matrixfield) and left out of this release by request), object-reference field (drop target plus picker), file path field, list/array editor, range slider, XY pad, gradient editor, right-to-left mirroring, a single interface-scale token. They can be added without changing anything described here.
 
@@ -320,10 +320,10 @@ Why this split is cheap to build: tier A already needs a small arithmetic parser
 These hold for everything in scope. A feature that can't meet them is redesigned or dropped.
 
 - **Qt 6.8 or newer.** No feature may need a newer Qt unless it degrades cleanly on 6.8.
-- **Pure QML and JavaScript.** No build step, no compiled plugin.
-- **No dependencies beyond `qtdeclarative`** (Qt Quick, Controls, Templates, Shapes).
+- **QML and JavaScript, except the theme engine.** The theme engine (`Quilt/Style/native/`: Box, Part, Theme, ThemeScope) is C++ and built with CMake; everything else is QML. See [decision 8](#decisions).
+- **No dependencies beyond Qt's own** (Qt Quick, Controls, Templates, Shapes; Shader Tools at build time).
 - **Built on Qt's templates where they fit.** `QtQuick.Templates` supplies focus handling, keyboard behaviour and accessibility for standard controls. Quilt supplies the visuals and the behaviour described in [controls.md](controls.md). Controls whose value handling differs from Qt's (the number field, above all) are built on the plain `Control` template.
-- **Lightweight.** The budget for `Quilt.Controls` was 5,000 lines and for `Quilt.Params` 1,200. As built, counting lines of code without comments and blank lines: docking about 2,200, `Quilt.Style` 1,100 (it grew with theme support: theme specs, painters and the drawing hosts), `Quilt.Params` 400, and `Quilt.Controls` 5,100, just over its budget. (Every file is also heavily commented, which roughly doubles the totals.) The excess is mostly in the compound controls (the colour picker, the date field with its calendar) and the generated inspector. Moving `ColorField` and `DateField` into an optional folder is the obvious way back under, if size matters for an app.
+- **Lightweight.** The budget for `Quilt.Controls` was 5,000 lines and for `Quilt.Params` 1,200. As built, counting lines of code without comments and blank lines: docking about 2,200, `Quilt.Style` about 1,900 (about 1,400 of it the C++ theme engine; the drawing hosts it replaced are gone), `Quilt.Params` 400, and `Quilt.Controls` 5,100, just over its budget. (Every file is also heavily commented, which roughly doubles the totals.) The excess is mostly in the compound controls (the colour picker, the date field with its calendar) and the generated inspector. Moving `ColorField` and `DateField` into an optional folder is the obvious way back under, if size matters for an app.
 - **Tested headlessly.** Every control ships with QtQuick.Test coverage of the interaction grammar, as docking does today.
 - **Stable API.** A released property or signal isn't renamed. New behaviour arrives as a new property with a default that preserves the old behaviour.
 
@@ -351,7 +351,8 @@ These were the open questions of the plan. Each was settled as recommended, exce
    *Decided: yes, wherever it is the same control with a superset of Qt's API* (`CheckBox`, `Switch`, `ComboBox`, `Slider`, `Button`, `Menu`, `ToolTip`, `ScrollBar`, `ProgressBar`, `BusyIndicator`). New controls get new names (`NumberField`, `VectorField`, `Section`). When a file imports both modules, QML uses the one imported last (checked on Qt 6.12), and `import Quilt.Controls as Q` removes any doubt. Matching names also leaves the door open to registering `Quilt.Controls` as a Qt Quick Controls style later, which would restyle an existing app with no code changes.
 2. **Modifier keys.** *Decided: Shift is ×10, Ctrl is ×0.1, for dragging, arrow keys and the wheel alike* (`Theme.coarseFactor`, `Theme.fineFactor`). Shift for bigger steps is the convention in design tools and browser developer tools. Ctrl is the fine modifier rather than Alt because many Linux window managers take Alt-drag for moving windows, and because Ctrl already means "precise" for Quilt's split lines. This differs from Blender, where Shift is fine and Ctrl snaps. The mapping would live in one place and be overridable.
 3. **"2D matrix input control."** This could mean a grid of numbers (a 3×3 transform) or a pad for picking a 2D point. *Outcome: neither is in this release.* `MatrixField` was left out by request; both are on the deferred list.
-4. **One theme per application.** Pure QML can't pass a theme down the item tree the way Qt's Material style does. *Decided: a singleton* (`Theme`). One app, one theme, switchable at runtime. Docking keeps its per-area `style` override.
+4. **One theme per application?** *First decided: a singleton*, because pure QML can't pass a theme down the item tree. *Revised with the theme engine (decision 8): the application's theme, plus `ThemeScope`*, an attached property propagated down the tree (popups and pop-out windows included), which themes one panel, popup or subtree in another mode, accent or theme.
 5. **Light theme.** *Done.* Every token has a dark and a light value. Judged by eye, the light theme needed one addition: a soft shadow under popups (`Theme.shadow`), because white on near-white doesn't read as floating.
 6. **Endless drag.** Dragging a number is limited by how far the pointer can travel. An inspector docked at the right edge of the screen has little room to drag right. Removing the limit means moving the pointer from code, which pure QML can't do (Qt 6.12 has no QML API for it), and which Wayland only allows through a pointer-lock protocol. *Decided: accept the limit.* The ×10 modifier and typing cover the gap. Hiding the cursor is possible in QML, but the real pointer still stops at the screen edge, and so would the value. An optional native add-on outside the core remains the way to lift it.
+8. **A native theme engine.** Themes that change depth, not just colours (the neumorphic Soft: everything extruded or pressed in with paired soft shadows) need soft shadows on hundreds of items, and scoped themes need propagation down the item tree. Neither is reachable in pure QML at acceptable cost. *Decided: a small C++ engine in `Quilt.Style`*: one batched GPU primitive (`Box`), themed parts (`Part`), and `Theme`/`ThemeScope`. The cost is a CMake build before Quilt can be used; the gain is that a theme is data (palettes, materials, part styles), switching one creates no objects per control, and creating controls costs what it did. [theming.md](theming.md) describes it.
 7. **Shipping `Quilt.Params` at all.** *Decided: yes, optional.* It proves the adapter against a real engine (`MergedParameter` works with any adapter, not only Quilt's) and serves small apps, in 520 lines.

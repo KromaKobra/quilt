@@ -28,7 +28,7 @@ Qt 6.8 or newer, with Qt Quick, Qt Quick Controls (for its templates) and Qt Qui
 | Import | Gives you | Brings along |
 |---|---|---|
 | `import Quilt.Controls` | Every control, the property grid, `ApplicationWindow`, `TitleBar` | `Quilt.Style` |
-| `import Quilt.Style` | `Theme`, `ThemeSpec`, `Icon`, `Menu`, `MenuItem`, `MenuSeparator`, `Action`, `ToolTip`, `Tip`, `Rebind`, `PopupBackground`, and the drawing hosts (`Face`, `Surface`, …) | |
+| `import Quilt.Style` | `Theme`, `ThemeScope`, the theme types (`ThemeSpec`, `Colors`, `Look`, `PartStyle`, `Material`, …), `Part`, `Box`, `Icon`, `Menu`, `MenuItem`, `MenuSeparator`, `Action`, `ToolTip`, `Tip`, `Rebind` | |
 | `import Quilt.Params` | `Parameter`, `ParameterSet`, `MergedParameter` | |
 | `import Quilt` | Docking | `Quilt.Style` |
 
@@ -262,7 +262,7 @@ Each parameter describes itself with these members, beyond the adapter's:
 ```qml
 Component {
     id: curveEditor
-    CurveField { property var param; height: 3 * Theme.rowHeight }
+    CurveField { property var param; height: 3 * Theme.metrics.rowHeight }
 }
 ```
 
@@ -384,18 +384,19 @@ CheckBox {                                  // QtQuick.Controls
 
 ## 11. Theming
 
-Every colour, size and duration is a token on the `Theme` singleton (`Quilt.Style`). Docking reads the same tokens through `DockStyle`, so the panels and the controls always match.
+A theme decides how everything looks: colours, type, sizes, motion, depth and the shape of every part. The application's theme is on the `Theme` singleton (`Quilt.Style`); docking and the controls draw through the same parts, so they always match. [theming.md](theming.md) explains how themes are made; this is how to use them.
 
 ```qml
-// Switch the whole application to the light theme, at runtime:
+// The theme, and its mode, at runtime:
+Theme.spec = Theme.available[1]         // a bundled theme, when Quilt.Themes is installed
 Theme.dark = false
 
-// Your brand's accent, kept for as long as the Binding is on, following
-// Theme.dark otherwise:
-Binding { target: Theme; property: "accent"; value: Theme.dark ? "#ff8a3d" : "#d4621c" }
+// Your brand's accent over whatever theme is applied, for as long as the
+// Binding is on:
+Binding { target: Theme; property: "overrides"; value: ({ accent: Theme.dark ? "#ff8a3d" : "#d4621c" }) }
 
-// Or once at start-up (this replaces the dark/light pair with one colour):
-Component.onCompleted: Theme.accent = "#ff8a3d"
+// One panel in the other mode, tab group included:
+DockPanel { ThemeScope.dark: !Theme.instance.dark }
 ```
 
 Common adjustments:
@@ -403,17 +404,19 @@ Common adjustments:
 | To get | Set |
 |---|---|
 | A light interface | `Theme.dark = false` |
-| A 1 px outline on every control, for users who need more contrast | `Theme.controlBorder = Theme.textTertiary` |
-| No motion at all | `Theme.reduceMotion = true` (every duration becomes 0) |
-| A larger interface | Run with `QT_SCALE_FACTOR=1.25`; or raise `fontSize`, `controlHeight` and `rowHeight` together |
+| Another theme | `Theme.spec = …`; `Theme.available` lists the installed ones for a menu |
+| A 1 px outline on every control, for users who need more contrast | `Theme.overrides = ({ controlBorder: Theme.palette.textTertiary })` |
+| No motion at all | `Theme.reduceMotion = true` (every duration becomes 0; no spring) |
+| A larger interface | Run with `QT_SCALE_FACTOR=1.25`; or a theme of your own with larger `type` and `metrics` |
 | Dropdowns and menus that may leave the window (Qt 6.8+, where the platform supports it) | `Theme.popupType = Popup.Window` (that is, `1`) |
-| Your own font | `Theme.fontFamily` |
-| Seamless panels (hairlines instead of gaps) | On the `DockArea`: `style.gap: 1; style.radius: 0; style.background: Theme.border` |
+| Your own colours, font or sizes | A `ThemeSpec` of your own ([theming.md](theming.md#a-theme-in-one-file)); without a `look` it keeps Quilt's |
+| Part of the window themed differently | `ThemeScope.dark`, `.overrides` or `.spec` on its item |
+| Seamless panels (hairlines instead of gaps) | On the `DockArea`: `style.gap: 1; style.radius: 0; ThemeScope.overrides: ({ canvas: Theme.palette.border })` |
 | Shift for fine and Ctrl for coarse | Swap `Theme.coarseFactor` and `Theme.fineFactor` (and the modifiers in `Theme.stepFactor` if you need other keys) |
 
-The full list is in the [API reference](#theme). [visual-design.md](visual-design.md) explains what each colour role is for and the contrast every pair meets; `tests/tst_chrome.qml` checks those contrasts for both themes, so a token change that breaks them fails the tests.
+The full list is in the [API reference](#theme). [visual-design.md](visual-design.md) explains what each colour role is for and the contrast every pair meets; `tests/tst_chrome.qml` checks those contrasts for every installed theme, so a palette change that breaks them fails the tests.
 
-Your own items can use the same tokens and pieces: `Theme.text` for a value, `Theme.textSecondary` for a label, `PopupBackground` behind anything that floats, `Tip { text: …; shown: hover.hovered }` for a tooltip that exists only while it's wanted.
+Your own items can use the same theme and pieces: read `ThemeScope.instance` once at your component's root (`readonly property ThemeInstance theme: ThemeScope.instance`), then `theme.palette.text` for a value, `theme.palette.textSecondary` for a label, `Part { kind: Part.Popup; theme: … }` behind anything that floats, and `Tip { text: …; shown: hover.hovered }` for a tooltip that exists only while it's wanted.
 
 ## 12. Accessibility
 
@@ -421,7 +424,7 @@ Your own items can use the same tokens and pieces: `Theme.text` for a value, `Th
 - **Names.** Inside a `PropertyRow`, the row label becomes the control's accessible name, unless you gave it one. Elsewhere, set `Accessible.name` yourself. An `IconButton` is named by its `tip`, a `Knob` by its caption.
 - **Value and state.** Each control describes its value and state in words ("62%, modified", "45, driven, = width * 2") in `Accessible.description`.
 - **Colour is never alone.** Every state has a shape as well: the dot, the `ƒ`, the ring, the word "Mixed".
-- **Contrast.** Text and marks meet WCAG AA in both themes (checked by the tests).
+- **Contrast.** Text and marks meet WCAG AA in Quilt's own theme, in both modes; every installed theme is checked against its targets by the tests.
 - **Translation.** Every built-in string goes through `qsTr`.
 
 ## 13. Living next to Qt Quick Controls
@@ -653,7 +656,7 @@ Method `openCalendar()`. Each segment works like a small number field: click it,
 | `filter` | `string` | | Show only rows whose label contains it |
 | `searchable` | `bool` | `false` | A field above the rows that sets `filter` |
 | `emptyText` | `string` | | Shown when there are no rows |
-| `background` | `color` | `Theme.surface` | What the inspector sits on, for the scroll fades |
+| `background` | `color` | the theme's `surface` | What the inspector sits on, for the scroll fades |
 | `stacked` | `bool` *ro* | | |
 | `count` | `int` *ro* | | Generated rows |
 | `contentY`, `contentHeight` | `real` *ro* | | |
@@ -705,7 +708,7 @@ Qt's APIs. `ScrollBar` is an overlay, hidden at rest, with a thumb never shorter
 | `title` | `string` | the window's title when frameless, else `""` | |
 | `icon` | `url` | | A small image at the far left |
 | `leading`, `trailing` | | | Your items, after the menus / before the window buttons |
-| `color` | `color` | `Theme.canvas` | |
+| `color` | `color` | the theme's title bar (`Part.TitleBar`) | |
 | `windowButtons` | `bool` | `frameless` | Minimize, maximize, close |
 | `buttonsOnLeft` | `bool` | on macOS | |
 | `resizeMargin` | `real` | `5` | Width of the resize edges of a frameless window |
@@ -718,73 +721,47 @@ Method `toggleMaximized()`. `MenuBar` and `MenuBarItem` are Qt's, themed; use th
 
 | Type | |
 |---|---|
-| `Icon` | `name`, `path` (12×12 SVG path data), `color`, `size`, `strokeWidth`; `names` *ro* lists the built-in glyphs |
+| `Icon` | `name`, `path` (12×12 SVG path data), `color`, `size`, `strokeWidth`, `theme` (default: the application's); `names` *ro* lists the built-in glyphs |
 | `Menu`, `MenuItem`, `MenuSeparator`, `Action` | Qt's APIs. `MenuItem.shortcutText` overrides the shortcut shown |
 | `ToolTip` | Qt's `ToolTip`, themed, with "warm" timing: once one has shown, the next appears without the delay |
 | `Tip` | A tooltip that is only created while wanted: `text`, `shown`, `pressed` (a press puts it away until the pointer leaves and returns), `immediate` |
 | `Rebind` | `target`, `property`, `refresh()`: makes a property read its binding again |
-| `PopupBackground` | The surface of anything that floats, with the theme's shadow |
-| `ThemeSpec`, `Skins` | A whole theme as data, and its painter slots. See [trying themes](try-themes-and-layouts.md#your-own-theme-examplestry-themeqml) |
-| `Face`, `Surface`, `FocusRing`, `CheckIndicator`, `SwitchIndicator`, `Track`, `Thumb`, `DialFace`, `Spinner`, `TabFace`, `Rule`, `WindowOverlay` | The *hosts* every control and panel draws through, which a theme's painters can redraw. Provisional: their properties may change. See [architecture](architecture.md#the-theme) |
+| `Part` | One themed surface: `kind` (`Part.Button`, `Part.Field`, `Part.Popup`, … see [theming](theming.md#the-parts)), `theme`, the states `hovered`, `pressed`, `checked`, `focused`, `invalid`, `driven`, `danger`, `flat`, `marked`; `focusRing`, `ringOffset`, `showFace`; *ro* `style`, `fill`, `ink`, `squish`; `flash()`. A `Box` too |
+| `Box` | A rounded box in a `material`, at an `elevation` (+1 raised, −1 pressed in); `radius` and the four corner radii, `color`, `borderColor`, `borderWidth`; *ro* `effectiveRadius`, `overflow` |
+| `TrackPart`, `SwitchPart`, `CheckPart`, `DialPart`, `Spinner`, `WindowOverlay` | The composite parts the controls draw with |
+| `ThemeSpec`, `Colors`, `Look`, `PartStyle`, `PartState`, `Material`, `shadow` | What a theme is written in. See [theming.md](theming.md) |
+| `ThemeScope` | Attached: `spec`, `dark`, `overrides` for an item and everything inside it; *ro* `instance` |
+| `ThemeInstance` | What `ThemeScope.instance` and `Theme.instance` hold: `spec`, `dark`, `overrides`, `palette`, `tokens`, `type`, `metrics`, `motion`, `look`; `alpha()`, `mix()` |
 
 ### Theme
 
-`Theme` is a singleton. Assign or bind any token. Each token follows the current theme spec until you assign it; [architecture](architecture.md#the-theme) explains how.
+`Theme` is a singleton: the application's theme and the preferences that hold under any. [theming.md](theming.md) explains specs, instances and scopes.
 
 | Member | Default | |
 |---|---|---|
 | `spec` | `Theme.quilt` | The current theme (a `ThemeSpec`). `Theme.quilt` is Quilt's own |
-| `feel` | `null` | A second spec to take sizes, motion and behaviour from |
-| `reduceMotion` | `false` | Every duration becomes 0 |
-| `reduceTransparency` | `false` | Themes draw solid surfaces instead of glass and glows |
-
-| Token | Dark | Light | |
-|---|---|---|---|
-| `dark` | `true` | | Switches every colour below that you haven't assigned |
-| `canvas` | `#0e0f12` | `#e4e6ea` | Behind the panels |
-| `surface` | `#1a1c20` | `#fafafb` | A panel |
-| `raised` | `#23262b` | `#ffffff` | Popups, menus, tooltips |
-| `control` | `#272a30` | `#eceef1` | A field or button at rest |
-| `controlHover` | `#2f3239` | `#e2e5e9` | |
-| `controlFill` | `#3a3e47` | `#d2d6dc` | A ranged field's fill, a selected segment, a pressed button |
-| `border` | `#2d3037` | `#dadde2` | Hairlines, popup edges |
-| `controlBorder` | transparent | transparent | An outline on every control (high contrast) |
-| `shadow` | transparent | black at 12% | Under popups |
-| `text` | `#e4e6ea` | `#1b1d21` | Values, current tab, titles |
-| `textSecondary` | `#9ca1ab` | `#565c66` | Labels, other tabs, glyphs |
-| `textTertiary` | `#787d87` | `#7b818b` | Placeholders, disabled text |
-| `accent` | `#4c8dff` | `#2a66dd` | Focus, selection, "on", modified |
-| `accentInk` | `#0e0f12` | `#ffffff` | Glyphs drawn on the accent |
-| `driven` | `#a98bf5` | `#6f4ad3` | A computed value |
-| `error` | `#f0616d` | `#c92f3a` | |
-| `warning` | `#e0a53a` | `#946000` | For your own use |
-| `danger` | `#e5484d` | | The close button, hovered |
-| `selection`, `textSelection`, `rowHover` | | | Derived from `accent` and `text` |
-| `focus`, `fillInk`, `dangerInk` | | | The focus ring (the accent); text on `controlFill`; a glyph on `danger` |
-| `panelOutline`, `well` | transparent, `#121316` | transparent, `#eef0f3` | An outline round each docked panel; an app's own canvas inside a panel (a viewport) |
-
-| Token | Default | |
-|---|---|---|
-| `fontFamily` | the application font | |
-| `fontSize`, `fontSizeSmall` | `12`, `11` | |
-| `fontWeight`, `fontWeightStrong` | `Font.Normal`, `Font.Medium` | |
-| `textRenderType` | `Text.NativeRendering` | |
-| `controlHeight`, `rowHeight`, `tabHeight`, `titleBarHeight` | `24`, `28`, `32`, `36` | |
-| `gap`, `panelPadding`, `gutter`, `controlPadding`, `glyphSize` | `6`, `12`, `16`, `8`, `12` | |
-| `radius`, `controlRadius`, `innerRadius`, `focusWidth` | `8`, `4`, `3`, `1.5` | |
-| `durationFast`, `duration`, `durationLayout` | `80`, `120`, `160` ms | `0` switches motion off |
+| `available` *ro* | | Quilt's own, then the installed themes (`Quilt.Themes`) |
+| `dark` | `true` | The mode to draw, where the theme has both |
+| `overrides` | `{}` | Palette roles to replace over any theme, by name |
+| `feel` | `null` | A second spec to take metrics and motion from |
+| `reduceMotion` | `false` | Every duration becomes 0, and the press spring is off |
+| `reduceTransparency` | `false` | Themes may draw solid surfaces instead of glass and glows |
+| `instance` *ro* | | The result; `palette`, `type`, `metrics`, `motion`, `look` are its parts |
 | `dragThreshold` | `3` px | Before a press becomes a drag |
 | `coarseFactor`, `fineFactor` | `10`, `0.1` | Shift and Ctrl |
 | `toolTipDelay` | `600` ms | |
 | `popupType` | `Popup.Item` | `Popup.Window` lets popups leave the window |
-| `fontFamilyTitle`, `fontFamilyValue`, `fontSizeTitle`, `titleCapitalization`, `titleLetterSpacing` | follow `fontFamily` / `fontSize` | Section titles and tabs; numbers and values |
-| `focusOffset`, `controlBorderWidth`, `outlineWidth` | `1`, `1`, `1` | |
-| `iconStrokeWidth`, `iconCap`, `icons` | `1.3`, round, `{}` | `icons` replaces glyphs by name |
-| `easing` | `Easing.OutCubic` | Every transition's curve |
-| `hoverReveal`, `hoverFadeIn`, `pressTravel`, `caretStyle`, `knobDrag`, `drawIn` | | A theme's feel; see [trying themes](try-themes-and-layouts.md#your-own-theme-examplestry-themeqml) |
-| `paintOverflow` | `12` *ro* | How far a painter may draw outside its part |
 
 Functions: `alpha(color, a)`, `mix(a, b, t)`, `stepFactor(modifiers)`.
+
+What the instance's groups hold, with Quilt's own values:
+
+| Group | Members |
+|---|---|
+| `palette` | `canvas` (`#0e0f12` dark, `#e4e6ea` light), `surface` (`#1a1c20`, `#fafafb`), `raised`, `control`, `controlHover`, `controlFill`, `border`, `controlBorder` (transparent: set it for an outline on every control), `panelOutline`, `shadow`, `well`, `highlight`, `lowlight`, `text` (`#e4e6ea`, `#1b1d21`), `textSecondary`, `textTertiary`, `accent` (`#4c8dff`, `#2a66dd`), `accent2`, `accentInk`, `driven`, `error`, `warning`, `danger`, `dangerInk`, `selection`, `textSelection`, `rowHover`, `focus`, `fillInk`, `dark`. [visual-design.md](visual-design.md#colour) has every value |
+| `type` | `fontFamily` (the application font), `fontFamilyTitle`, `fontFamilyValue`, `fontSize` 12, `fontSizeSmall` 11, `fontSizeTitle`, `fontWeight` normal, `fontWeightStrong` medium, `titleCapitalization`, `titleLetterSpacing`, `textRenderType` native, `iconStrokeWidth` 1.3, `iconCap` round, `iconJoin`, `icons` |
+| `metrics` | `controlHeight` 24, `rowHeight` 28, `tabHeight` 32, `titleBarHeight` 36, `gap` 6, `dockMargin` 0, `panelPadding` 12, `gutter` 16, `controlPadding` 8, `glyphSize` 12, `radius` 8, `controlRadius` 4, `innerRadius` 3, `focusWidth` 1.5, `focusOffset` 1, `outlineWidth` 1, `paintOverflow` 12, `trackThickness` 4, `thumbSize` 12, `switchWidth` 26, `switchHeight` 14, `checkSize` 14, `knobSize` 32, `dialStroke` 3 |
+| `motion` | `durationFast` 80, `duration` 120, `durationLayout` 160 ms (0 with motion reduced), `easing` OutCubic, `springFrequency` 0 (no spring), `springDamping` 1, `pressTravel` 0, `hoverReveal` true, `hoverFadeIn`, `caretStyle`, `knobDrag`, `drawIn` |
 
 ### Param, Expression, Clipboard
 

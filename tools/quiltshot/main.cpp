@@ -25,8 +25,9 @@
 //   mem                             print the process's resident memory (Linux)
 //   # …                             a comment
 //
-// The QML import path is "." plus QUILT_IMPORT (colon-separated). With
-// QT_SCALE_FACTOR=2 the screenshots are at twice the size.
+// The QML import path is "." plus QUILT_IMPORT (colon-separated): set it to
+// build/quilt/qml, where Quilt's modules are built. With QT_SCALE_FACTOR=2
+// the screenshots are at twice the size.
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>

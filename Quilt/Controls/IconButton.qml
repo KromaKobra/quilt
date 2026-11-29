@@ -11,13 +11,16 @@ import Quilt.Style
 T.AbstractButton {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property string iconName                    // one of Icon's names (see Quilt/Style/Icon.qml)
     property string iconPath                    // or your own 12 x 12 path data
     property string tip                         // tooltip text, also the screen-reader name
-    property color color: Theme.textSecondary   // the glyph's colour at rest
+    property color color: control.theme.palette.textSecondary   // the glyph's colour at rest
 
-    implicitWidth: Theme.controlHeight
-    implicitHeight: Theme.controlHeight
+    implicitWidth: control.theme.metrics.controlHeight
+    implicitHeight: control.theme.metrics.controlHeight
     hoverEnabled: true
     opacity: enabled ? 1 : 0.5
 
@@ -27,24 +30,28 @@ T.AbstractButton {
     onToggled: Qt.callLater(rebind.refresh)
     Rebind { id: rebind; target: control; property: "checked" }
 
-    // Sinks by Theme.pressTravel while pressed (most themes: 0, no movement).
-    Translate { id: travel; y: control.down ? Theme.pressTravel : 0 }
+    // Sinks by control.theme.motion.pressTravel while pressed (most themes: 0, no movement).
+    Translate { id: travel; y: control.down ? control.theme.motion.pressTravel : 0 }
 
     contentItem: Item {
         transform: travel
+        scale: face.squish
         Icon {
+            theme: control.theme
             anchors.centerIn: parent
             name: control.iconName
             path: control.iconPath
             // Checked: accent colour; hovered or pressed: full text colour.
-            color: control.checked ? Theme.accent
-                 : control.hovered || control.down ? Theme.text : control.color
+            color: control.checked ? control.theme.palette.accent
+                 : control.hovered || control.down ? control.theme.palette.text : control.color
         }
     }
 
-    background: Face {
+    background: Part {
+        id: face
         transform: travel
-        role: Face.Tool
+        kind: Part.ToolButton
+        theme: control.theme
         hovered: control.hovered
         pressed: control.down
         checked: control.checked

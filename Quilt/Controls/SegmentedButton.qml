@@ -19,6 +19,9 @@ import Quilt.Style
 T.Control {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property var model: []   // the options: strings or { text, value, icon, tip, enabled }
     property var value   // the chosen option's value (an array of values when not exclusive)
     property bool exclusive: true   // true: exactly one option is on; false: independent toggles
@@ -110,7 +113,7 @@ T.Control {
 
     // Wide enough for every segment to fit its widest label.
     implicitWidth: Math.max(72, count * (_widest + 20) + 4)
-    implicitHeight: Theme.controlHeight
+    implicitHeight: control.theme.metrics.controlHeight
     padding: 2
     activeFocusOnTab: true
     focusPolicy: Qt.TabFocus
@@ -120,8 +123,8 @@ T.Control {
     Accessible.role: Accessible.Grouping
     Accessible.description: [copyText(), edit.stateText].filter(t => t !== "").join(", ")
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
 
     // The width of the widest option's text and icon.
     readonly property real _widest: {
@@ -138,8 +141,9 @@ T.Control {
     Keys.onSpacePressed: if (!exclusive) choose(_cursor)
 
     // The groove the segments sit in.
-    background: Face {
-        role: Face.Track
+    background: Part {
+        kind: Part.SegmentTrack
+        theme: control.theme
         focused: control.visualFocus
         focusRing: true
     }
@@ -150,15 +154,16 @@ T.Control {
         readonly property real segment: control.count > 0 ? width / control.count : 0
 
         // The selection slides between segments.
-        Face {
+        Part {
             visible: control.exclusive && control.currentIndex >= 0
             x: Math.max(0, control.currentIndex) * track.segment
             width: track.segment
             height: parent.height
-            role: Face.Segment
+            kind: Part.Segment
+            theme: control.theme
             checked: true
             driven: edit.driven
-            Behavior on x { NumberAnimation { duration: Theme.duration; easing.type: Theme.easing } }
+            Behavior on x { NumberAnimation { duration: control.theme.motion.duration; easing.type: control.theme.motion.easing } }
         }
 
         // One segment per option.
@@ -184,10 +189,11 @@ T.Control {
 
                 // A non-exclusive "on" segment gets its own highlight (exclusive mode has
                 // the single sliding one above).
-                Face {
+                Part {
                     anchors.fill: parent
                     visible: !control.exclusive && (segment.on || focused)
-                    role: Face.Segment
+                    kind: Part.Segment
+                    theme: control.theme
                     checked: segment.on
                     focused: control.visualFocus && control._cursor === segment.index
                 }
@@ -196,6 +202,7 @@ T.Control {
                     anchors.centerIn: parent
                     spacing: 5
                     Icon {
+                        theme: control.theme
                         anchors.verticalCenter: parent.verticalCenter
                         visible: segment.modelData.icon !== ""
                         name: segment.modelData.icon
@@ -206,9 +213,9 @@ T.Control {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: text !== ""
                         text: segment.modelData.text
-                        color: segment.on || hover.hovered ? Theme.text : Theme.textSecondary
+                        color: segment.on || hover.hovered ? control.theme.palette.text : control.theme.palette.textSecondary
                         font: control.font
-                        renderType: Theme.textRenderType
+                        renderType: control.theme.type.textRenderType
                     }
                 }
 

@@ -349,7 +349,7 @@ Item {
 
             keyClick("g");
             compare(combo.filterText, "g");
-            tryCompare(options(combo), "contentHeight", 3 * (Theme.controlHeight + 2));
+            tryCompare(options(combo), "contentHeight", 3 * (Theme.metrics.controlHeight + 2));
             compare(shownOptions(combo), ["Garamond", "Georgia", "Gill Sans"]);
             keyClick("e");
             compare(shownOptions(combo), ["Georgia"]);

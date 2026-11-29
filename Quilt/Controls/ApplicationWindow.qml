@@ -22,47 +22,50 @@ import Quilt.Style
 T.ApplicationWindow {
     id: window
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property bool frameless: false
 
     // Window flags: FramelessWindowHint asks the system for no title bar/border.
     flags: frameless ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
-    color: Theme.canvas
+    color: window.theme.palette.canvas
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: window.theme.type.fontFamily
+    font.pixelSize: window.theme.type.fontSize
 
     // A palette is the set of colours Qt's stock controls draw with. Filling it
     // from the theme makes any Qt Quick Controls inside this window match Quilt.
     palette {
-        window: Theme.canvas
-        windowText: Theme.text
-        base: Theme.control
-        alternateBase: Theme.controlHover
-        text: Theme.text
-        button: Theme.control
-        buttonText: Theme.text
-        brightText: Theme.text
-        light: Theme.controlFill
-        midlight: Theme.controlHover
-        mid: Theme.border
-        dark: Theme.canvas
-        shadow: Theme.canvas
-        highlight: Theme.accent
-        highlightedText: Theme.accentInk
-        link: Theme.accent
-        placeholderText: Theme.textTertiary
-        toolTipBase: Theme.raised
-        toolTipText: Theme.text
+        window: window.theme.palette.canvas
+        windowText: window.theme.palette.text
+        base: window.theme.palette.control
+        alternateBase: window.theme.palette.controlHover
+        text: window.theme.palette.text
+        button: window.theme.palette.control
+        buttonText: window.theme.palette.text
+        brightText: window.theme.palette.text
+        light: window.theme.palette.controlFill
+        midlight: window.theme.palette.controlHover
+        mid: window.theme.palette.border
+        dark: window.theme.palette.canvas
+        shadow: window.theme.palette.canvas
+        highlight: window.theme.palette.accent
+        highlightedText: window.theme.palette.accentInk
+        link: window.theme.palette.accent
+        placeholderText: window.theme.palette.textTertiary
+        toolTipBase: window.theme.palette.raised
+        toolTipText: window.theme.palette.text
     }
 
-    // The background: a Surface (Quilt.Style) so a theme can redraw it.
-    background: Surface {
-        slot: "canvas"
-        fill: Theme.canvas
+    // The background: the theme's canvas (Part.Canvas).
+    background: Part {
+        kind: Part.Canvas
+        theme: window.theme
     }
 
     // Behind a modal popup the window is dimmed; behind others, nothing.
-    T.Overlay.modal: Rectangle { color: Theme.alpha(Theme.canvas, 0.6) }
+    T.Overlay.modal: Rectangle { color: Theme.alpha(Theme.palette.canvas, 0.6) }
     T.Overlay.modeless: Item { }
 
     // A theme's overlay painter, if any (see Quilt/Style/WindowOverlay.qml).

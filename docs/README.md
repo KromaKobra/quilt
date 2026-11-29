@@ -81,7 +81,8 @@ Every source file also has comments: a header at the top saying what the file is
 |---|---|
 | [Docking guide](integration.md) | Adding Quilt to your project; panels, layouts, restrictions, saving layouts, pop-out windows, styling; the full docking API |
 | [Controls guide](controls-guide.md) | The controls, the property grid, undo, parameter states and objects, the generated inspector, `Quilt.Params`, menus and the title bar, theming; the full controls API |
-| [Trying themes and layouts](try-themes-and-layouts.md) | What to run, click and edit to see other looks and panel arrangements; writing a theme and its painters |
+| [Trying themes and layouts](try-themes-and-layouts.md) | What to run, click and edit to see other looks and panel arrangements |
+| [Theming](theming.md) | How themes are made: palettes, materials and depth, part styles and states, every part, scopes, shipping themes, performance |
 | [Testing](testing.md) | Running the examples and the automated tests, headless screenshots, debugging drags, the manual checklist, writing tests |
 
 **How and why it works (design documents)**

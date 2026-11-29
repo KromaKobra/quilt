@@ -23,6 +23,15 @@ if [ ! -x "${QT_BIN:-}/qmltestrunner" ]; then
     exit 1
 fi
 
+# Build Quilt's modules (the theme engine is C++) into build/quilt/qml, the
+# import path for everything below. Set QUILT_BUILD to use another build.
+QUILT_BUILD="${QUILT_BUILD:-build/quilt}"
+if [ ! -f "$QUILT_BUILD/build.ninja" ] && [ ! -f "$QUILT_BUILD/Makefile" ]; then
+    cmake -S . -B "$QUILT_BUILD" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH="$(dirname "$QT_BIN")" >/dev/null
+fi
+cmake --build "$QUILT_BUILD" >/dev/null
+QML_IMPORT="$QUILT_BUILD/qml"
+
 export QT_FORCE_STDERR_LOGGING=1
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM_TESTS:-offscreen}"
 XDG_CONFIG_HOME="$(mktemp -d)"
@@ -33,9 +42,9 @@ trap 'rm -rf "$XDG_CONFIG_HOME"' EXIT
 # -minimumtotal 2000: repeat each benchmark for at least 2 seconds.
 # The final grep keeps only the result lines.
 if [ "$#" -gt 0 ]; then
-    "$QT_BIN/qmltestrunner" -import . "$@" -minimumtotal 2000
+    "$QT_BIN/qmltestrunner" -import "$QML_IMPORT" "$@" -minimumtotal 2000
 else
     for file in bench/bench_*.qml; do
-        "$QT_BIN/qmltestrunner" -import . -input "$file" -minimumtotal 2000
+        "$QT_BIN/qmltestrunner" -import "$QML_IMPORT" -input "$file" -minimumtotal 2000
     done
 fi 2>&1 | grep -E 'RESULT|msecs|FAIL|Totals'

@@ -17,6 +17,9 @@ import Quilt.Style
 T.MenuBar {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     // The standard template sizing rule (see Quilt/Style/Menu.qml).
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, contentWidth + leftPadding + rightPadding)
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, contentHeight + topPadding + bottomPadding)
@@ -32,6 +35,6 @@ T.MenuBar {
     }
 
     background: Item {
-        implicitHeight: Theme.controlHeight
+        implicitHeight: control.theme.metrics.controlHeight
     }
 }

@@ -1,35 +1,23 @@
-# Quilt.Style: the theme tokens, and the icon, menu and tooltip that docking
-# and controls both draw with. Built from ../CMakeLists.txt.
+# Quilt.Style: the theme engine (native/: Box, Part, Theme, ThemeScope and
+# the types a theme is written in), Quilt's own theme, and the icon, menu and
+# tooltip that docking and controls both draw with. Built from
+# ../CMakeLists.txt. docs/theming.md explains how the pieces fit.
 
-# Only used when building Quilt into a C++ app with CMake (docs/integration.md
-# §1, option B). Marks Theme as a singleton and Flash as internal (as the
-# qmldir does), then lists the module's files for Qt's QML compiler.
-set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set_source_files_properties(Flash.qml PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
-
-qt_add_library(quiltstyle STATIC)
+qt_add_library(quiltstyle ${QUILT_LIBRARY_TYPE})
 qt_add_qml_module(quiltstyle
     URI Quilt.Style
     VERSION 1.0
     QML_FILES
-        Theme.qml
-        ThemeSpec.qml
-        Skins.qml
-        Surface.qml
-        Face.qml
-        FocusRing.qml
-        CheckIndicator.qml
-        SwitchIndicator.qml
-        Track.qml
-        Thumb.qml
-        DialFace.qml
+        QuiltSpec.qml
+        QuiltLook.qml
+        TrackPart.qml
+        SwitchPart.qml
+        CheckPart.qml
+        DialPart.qml
         Spinner.qml
-        TabFace.qml
-        Rule.qml
         WindowOverlay.qml
         Icon.qml
         Icons.js
-        PopupBackground.qml
         Menu.qml
         MenuItem.qml
         MenuSeparator.qml
@@ -37,8 +25,28 @@ qt_add_qml_module(quiltstyle
         ToolTip.qml
         Tip.qml
         Rebind.qml
-        Flash.qml
-        Paint.js
+    SOURCES
+        native/quiltshadow.h
+        native/quiltmaterial.h
+        native/quiltboxpaint.h
+        native/quiltbox.h native/quiltbox.cpp
+        native/quilttokens.h native/quilttokens.cpp
+        native/quiltpartstyle.h native/quiltpartstyle.cpp
+        native/quilttheme.h native/quilttheme.cpp
+        native/quiltpart.h native/quiltpart.cpp
+)
+
+# The Box shader, compiled for every graphics API Qt Quick runs on. BATCHABLE
+# adds the vertex shader variant the scene graph needs to merge boxes into
+# one draw call; `flat` and tanh() need GLSL 1.30 (ES 3.0) or later.
+qt_add_shaders(quiltstyle "quiltstyle_shaders"
+    BATCHABLE
+    GLSL "300es,330"
+    PREFIX "/qt/qml/Quilt/Style"
+    FILES
+        native/shaders/box.vert
+        native/shaders/box.frag
 )
 
 target_link_libraries(quiltstyle PRIVATE Qt6::Quick Qt6::QuickControls2)
+target_include_directories(quiltstyle PRIVATE native)

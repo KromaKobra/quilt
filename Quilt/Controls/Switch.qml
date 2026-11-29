@@ -8,9 +8,12 @@ import Quilt.Style
 //     Switch { checked: fx.enabled; onEdited: v => fx.enabled = v }
 //
 // Built on T.Switch (Qt's template, which also lets the thumb be dragged).
-// The track and thumb are drawn by SwitchIndicator (Quilt.Style).
+// The track and thumb are drawn by SwitchPart (Quilt.Style).
 T.Switch {
     id: control
+
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
 
     // Parameter state: the same members on every value control (see
     // ValueEdit.qml and docs/controls-guide.md §5-6).
@@ -45,15 +48,15 @@ T.Switch {
     }
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Theme.controlHeight
+    implicitHeight: control.theme.metrics.controlHeight
     spacing: 8
     hoverEnabled: true
     opacity: enabled ? 1 : 0.4
 
     Accessible.description: edit.stateText
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
 
     // The template has already moved the thumb (a click or a drag). Report
     // it, then show whatever the application made of it.
@@ -65,14 +68,13 @@ T.Switch {
             edit.instant(control.checked);
     }
 
-    indicator: SwitchIndicator {
+    indicator: SwitchPart {
+        theme: control.theme
         x: control.leftPadding
         y: Math.round((control.height - height) / 2)
-        width: 26
-        height: 14
         on: control.checked && !edit.mixed
         mixed: edit.mixed
-        driven: edit.driven
+        driven: edit.driven && control.checked
         hovered: control.hovered
         pressed: control.down
         focused: control.visualFocus
@@ -86,8 +88,8 @@ T.Switch {
         visible: control.text !== ""
         text: control.text
         font: control.font
-        renderType: Theme.textRenderType
-        color: Theme.text
+        renderType: control.theme.type.textRenderType
+        color: control.theme.palette.text
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }

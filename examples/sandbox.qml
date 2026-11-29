@@ -1,8 +1,9 @@
 pragma ComponentBehavior: Bound
 
-// Quilt sandbox: a small "editor" that exercises every layer.
+// Quilt sandbox: a small "editor" that exercises every layer. Build Quilt
+// (see examples/gallery.qml), then:
 //
-//     qml6 -I . examples/sandbox.qml
+//     qml6 -I build/quilt/qml examples/sandbox.qml
 //
 // Layout     Drag tabs to rearrange, drop one outside to pop it out, drag
 //            the gaps to resize. Panels keep their state through every move.
@@ -39,7 +40,10 @@ ApplicationWindow {
     visible: true
     frameless: true
     title: "Quilt sandbox" + (dock.activePanel ? " — " + dock.activePanel.title : "")
-    color: dock.style.background
+    color: Theme.palette.canvas
+
+    // View › Inspector in Other Mode: a ThemeScope on one panel.
+    property bool inspectorOtherMode: false
 
     // ---------------------------------------------------------------------
     //  The document: three shapes, each a handful of parameters.
@@ -252,7 +256,24 @@ ApplicationWindow {
             }
             Action { text: "2×2 Grid"; onTriggered: window.gridDemo() }
             MenuSeparator { }
-            Action { text: "Dark Theme"; checkable: true; checked: Theme.dark; onTriggered: Theme.dark = !Theme.dark }
+            Menu {
+                id: themeMenu
+                title: "Theme"
+                Instantiator {
+                    model: Theme.available
+                    delegate: Action {
+                        required property var modelData
+                        text: modelData.name
+                        checkable: true
+                        checked: Theme.spec === modelData
+                        onTriggered: Theme.spec = modelData
+                    }
+                    onObjectAdded: (index, object) => themeMenu.insertAction(index, object as Action)
+                }
+            }
+            Action { text: "Dark Theme"; checkable: true; checked: Theme.instance.dark; onTriggered: Theme.dark = !Theme.dark }
+            Action { text: "Inspector in Other Mode"; checkable: true; checked: window.inspectorOtherMode
+                     onTriggered: window.inspectorOtherMode = !window.inspectorOtherMode }
             Action { text: "Seamless Panels"; checkable: true; checked: window.seamless; onTriggered: window.seamless = !window.seamless }
             Action { text: "Always Show Panel Buttons"; checkable: true; checked: !dock.style.buttonsOnHover
                      onTriggered: dock.style.buttonsOnHover = !dock.style.buttonsOnHover }
@@ -283,11 +304,12 @@ ApplicationWindow {
         id: dock
         anchors.fill: parent
 
-        // The "Seamless" look is the same tokens with other values: no gaps, no
-        // corners, and the hairline colour showing through 1 px gaps.
-        style.gap: window.seamless ? 1 : Theme.gap
-        style.radius: window.seamless ? 0 : Theme.radius
-        style.background: window.seamless ? Theme.border : Theme.canvas
+        // The "Seamless" look is the same theme with other values: no gaps, no
+        // corners, and the hairline colour showing through 1 px gaps (the
+        // canvas role, overridden for this area only).
+        style.gap: window.seamless ? 1 : Theme.metrics.gap
+        style.radius: window.seamless ? 0 : -1
+        ThemeScope.overrides: window.seamless ? ({ canvas: Theme.palette.border }) : ({})
 
         // Explicit starting layout. Panels it leaves out ("Palette", "Help")
         // are placed by their `area` hint when opened.
@@ -322,8 +344,8 @@ ApplicationWindow {
             title: "Viewport"
             minimumWidth: 240
             minimumHeight: 160
-            // Theme.well: the colour for an app's own canvas inside a panel.
-            background: Theme.well
+            // Theme.palette.well: the colour for an app's own canvas inside a panel.
+            background: Theme.palette.well
 
             Item {
                 id: scene
@@ -360,7 +382,7 @@ ApplicationWindow {
                             radius: parent.radius + 4
                             color: "transparent"
                             border.width: 1.5
-                            border.color: Theme.accent
+                            border.color: Theme.palette.accent
                             visible: shape.selected
                         }
 
@@ -403,7 +425,7 @@ ApplicationWindow {
                 Label {
                     anchors { left: parent.left; bottom: parent.bottom; margins: 12 }
                     dim: true
-                    font.pixelSize: Theme.fontSizeSmall
+                    font.pixelSize: Theme.type.fontSizeSmall
                     text: "up " + uptime.seconds + " s: this counter never restarts, wherever the panel goes"
                     Timer { id: uptime; property int seconds: 0; interval: 1000; running: true; repeat: true; onTriggered: seconds += 1 }
                 }
@@ -442,8 +464,8 @@ ApplicationWindow {
 
                     Rectangle {
                         anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
-                        radius: Theme.controlRadius
-                        color: entry.selected ? Theme.selection : entryHover.hovered ? Theme.rowHover : "transparent"
+                        radius: Theme.metrics.controlRadius
+                        color: entry.selected ? Theme.palette.selection : entryHover.hovered ? Theme.palette.rowHover : "transparent"
                     }
                     Rectangle {
                         x: 16
@@ -480,7 +502,7 @@ ApplicationWindow {
                 readOnly: true
                 maximumLines: 1000
                 font.family: "monospace"
-                font.pixelSize: Theme.fontSizeSmall
+                font.pixelSize: Theme.type.fontSizeSmall
                 function refresh() { text = JSON.stringify(dock.saveLayout(), null, 2); }
                 Connections { target: dock; function onLayoutChanged() { layoutJson.refresh(); } }
                 Component.onCompleted: refresh()
@@ -510,6 +532,9 @@ ApplicationWindow {
         DockPanel {
             panelId: "inspector"
             title: "Inspector"
+            // View › Inspector in Other Mode: this panel, tab group included,
+            // in the mode the rest of the window isn't in.
+            ThemeScope.dark: window.inspectorOtherMode ? !Theme.instance.dark : Theme.dark
             area: Dock.Right
             minimumWidth: 160
             // The generated inspector: rows built from the merged parameters of the
@@ -600,7 +625,7 @@ ApplicationWindow {
                     text: line
                     dim: true
                     font.family: "monospace"
-                    font.pixelSize: Theme.fontSizeSmall
+                    font.pixelSize: Theme.type.fontSizeSmall
                 }
                 // Adds a line (with the time) and keeps at most 200.
                 function note(text: string) {
@@ -639,7 +664,7 @@ ApplicationWindow {
                         required property int index
                         width: 28
                         height: 28
-                        radius: Theme.controlRadius
+                        radius: Theme.metrics.controlRadius
                         color: Qt.hsla(index / 24, 0.6, 0.55, 1)
                         // Sets the fill of the selection: an edit made by the app, not a control.
                         TapHandler {

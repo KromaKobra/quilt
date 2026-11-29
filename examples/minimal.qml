@@ -1,7 +1,7 @@
 // The smallest useful Quilt app: four docked panels, one of them an
 // inspector that edits a shape. Run from the repository root:
 //
-//     qml6 -I . examples/minimal.qml
+//     qml6 -I build/quilt/qml examples/minimal.qml   (after building Quilt: see gallery.qml)
 //
 // Drag tabs to rearrange, drag a tab outside the window to pop it out,
 // drag split gaps to resize, double-click a tab to maximize it. In the

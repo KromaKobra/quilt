@@ -29,6 +29,8 @@ rm -rf "$out"
 
 # offscreen: no real window; software: the same pixels on every machine.
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1
+# Quilt's modules, as built by run-tests.sh (or cmake -S . -B build/quilt).
+export QUILT_IMPORT="${QUILT_IMPORT:-build/quilt/qml}"
 XDG_CONFIG_HOME="$(mktemp -d)"         # no saved layouts or sections
 export XDG_CONFIG_HOME
 trap 'rm -rf "$XDG_CONFIG_HOME"' EXIT

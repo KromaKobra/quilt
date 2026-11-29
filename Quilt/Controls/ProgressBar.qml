@@ -12,10 +12,15 @@ import Quilt.Style
 T.ProgressBar {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     implicitWidth: 140
     implicitHeight: 4
 
-    background: Track {
+    background: TrackPart {
+        progress: true
+        theme: control.theme
         position: control.visualPosition
         fillLength: Math.round(control.visualPosition * width)
         animated: true

@@ -27,6 +27,9 @@ import Quilt.Style
 Item {
     id: row
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property string label
     property string description             // tooltip on the label
     // Whatever is declared inside the row goes into the `slot` item below.
@@ -107,12 +110,12 @@ Item {
     visible: _matches
     implicitWidth: 240
     // Normally one control height (+4); stacked rows add 20 px for the label.
-    implicitHeight: (stacked ? 20 : 0) + Math.max(Theme.controlHeight, control ? control.implicitHeight : 0) + 4
+    implicitHeight: (stacked ? 20 : 0) + Math.max(row.theme.metrics.controlHeight, control ? control.implicitHeight : 0) + 4
     width: parent ? parent.width : implicitWidth
     height: visible ? implicitHeight : 0
 
     // The Menu key, pressed in the row's control, opens the row menu.
-    Keys.onMenuPressed: _openMenu(Theme.gutter + _labelWidth, height)
+    Keys.onMenuPressed: _openMenu(row.theme.metrics.gutter + _labelWidth, height)
 
     // The label is the control's accessible name, unless it was given one.
     // (_named remembers the name this row set, so it can update it later.)
@@ -141,7 +144,7 @@ Item {
     // A faint tint ties the label to its value across the gap.
     Rectangle {
         anchors.fill: parent
-        color: Theme.rowHover
+        color: row.theme.palette.rowHover
         visible: rowHover.hovered
     }
     HoverHandler { id: rowHover }
@@ -156,7 +159,7 @@ Item {
     MouseArea {
         id: dot
         x: 2
-        y: row.stacked ? 3 : Math.round((Math.min(row.height, Theme.rowHeight) - height) / 2)
+        y: row.stacked ? 3 : Math.round((Math.min(row.height, row.theme.metrics.rowHeight) - height) / 2)
         width: 14
         height: 14
         visible: row.modified
@@ -168,14 +171,15 @@ Item {
             width: 5
             height: 5
             radius: width / 2
-            color: Theme.accent
+            color: row.theme.palette.accent
             visible: !dot.containsMouse
         }
         Icon {
+            theme: row.theme
             anchors.centerIn: parent
             name: "reset"
             size: 10
-            color: Theme.accent
+            color: row.theme.palette.accent
             visible: dot.containsMouse
         }
         Tip { text: qsTr("Reset to default"); shown: dot.containsMouse; pressed: dot.pressed }
@@ -186,10 +190,10 @@ Item {
     // same threshold and direction rule as NumberField.
     MouseArea {
         id: labelArea
-        x: Theme.gutter
+        x: row.theme.metrics.gutter
         y: row.stacked ? 2 : 0
-        width: row.stacked ? row.width - Theme.gutter - Theme.panelPadding : row._labelWidth - 8
-        height: row.stacked ? 18 : Math.min(row.height, Theme.rowHeight)   // beside the first line of a tall control
+        width: row.stacked ? row.width - row.theme.metrics.gutter - row.theme.metrics.panelPadding : row._labelWidth - 8
+        height: row.stacked ? 18 : Math.min(row.height, row.theme.metrics.rowHeight)   // beside the first line of a tall control
         hoverEnabled: true
         preventStealing: scrubbing
         cursorShape: canScrub ? Qt.SizeHorCursor : Qt.ArrowCursor
@@ -244,10 +248,10 @@ Item {
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
             text: row.label
             elide: Text.ElideRight
-            color: row.control && !row.control.enabled ? Theme.textTertiary : Theme.textSecondary
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSize
-            renderType: Theme.textRenderType
+            color: row.control && !row.control.enabled ? row.theme.palette.textTertiary : row.theme.palette.textSecondary
+            font.family: row.theme.type.fontFamily
+            font.pixelSize: row.theme.type.fontSize
+            renderType: row.theme.type.textRenderType
         }
 
         // The full label, only when it was cut; or the description.
@@ -262,10 +266,10 @@ Item {
     // when stacked), no wider than the inspector's maximumFieldWidth.
     Item {
         id: slot
-        x: row.stacked ? Theme.gutter : Theme.gutter + row._labelWidth
+        x: row.stacked ? row.theme.metrics.gutter : row.theme.metrics.gutter + row._labelWidth
         y: row.stacked ? 22 : 2
         width: Math.max(0, Math.min(row.inspector ? row.inspector.maximumFieldWidth : 280,
-                                    row.width - x - Theme.panelPadding))
+                                    row.width - x - row.theme.metrics.panelPadding))
         height: row.height - y - 2
     }
 

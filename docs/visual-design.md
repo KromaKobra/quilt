@@ -1,6 +1,6 @@
 # Visual design
 
-This is how Quilt's panels and controls look, and why. It began as a plan; everything in it is now implemented, and the token values below are Quilt's own look, the defaults in `Quilt/Style/ThemeSpec.qml` (which `Quilt/Style/Theme.qml` reads them from). Other themes change the values but keep the roles and rules described here. It covers what was wrong with the old look, the direction taken, the tokens that define it, and how to check it.
+This is how Quilt's panels and controls look, and why. It began as a plan; everything in it is now implemented, and the colour values below are Quilt's own look, in `Quilt/Style/QuiltSpec.qml`, drawn by the part styles in `Quilt/Style/QuiltLook.qml`. Other themes change the values and the parts (Soft, in `themes/`, adds depth: see [theming.md](theming.md)) but keep the roles described here. It covers what was wrong with the old look, the direction taken, the tokens that define it, and how to check it.
 
 For what the controls *do*, see [controls.md](controls.md). For what is in the project, see [scope.md](scope.md).
 
@@ -173,7 +173,7 @@ There are no shadows.
 - Things that float (menus, dropdown lists, the colour picker, tooltips) use the `raised` colour and a 1 px `border`. In a dark theme a lighter surface already reads as closer, and a shadow on a dark background is nearly invisible anyway.
 - This is also the cheap choice: no shader effects, and popups that are real windows need no transparent margin to hold a shadow.
 
-The light theme does need one: white popups on a near-white panel don't read as floating. `Theme.shadow` (black at 12% in the light theme, transparent in the dark one) gives every popup a soft shadow, drawn as four widening rounded rectangles rather than with a shader.
+The light theme does need one: white popups on a near-white panel don't read as floating. The palette's `shadow` role (black at 12% in the light theme, transparent in the dark one) gives every popup a soft shadow: a raise shadow of the popup's material, drawn by the same GPU primitive as every part.
 
 ### Motion
 
@@ -277,7 +277,7 @@ A look can't be unit-tested, but these checks are quick and repeatable.
 
 ## Open questions, and where they landed
 
-1. **Text rendering.** Quilt uses `Text.NativeRendering` (`Theme.textRenderType`), which is crisper for 12 px interface text on Linux. It still deserves a comparison on Windows and macOS screens; switching is one token.
+1. **Text rendering.** Quilt uses `Text.NativeRendering` (`Typography.textRenderType`), which is crisper for 12 px interface text on Linux. It still deserves a comparison on Windows and macOS screens; switching is one token.
 2. **Hover-only buttons.** Built as planned, with `DockStyle.buttonsOnHover: false` to show them always and three paths that don't need hover (double-click, middle-click, the tab menu). Still worth watching a first-time user.
 3. **Glyph style.** Done: one set of 45 glyphs (`Quilt/Style/Icons.js`), all 1.3 px strokes with round caps on the 12-unit grid, including the dock chrome's.
 4. **The cool tint.** Kept. A neutral grey set is a matter of assigning the surface and text tokens, with no change to any component.

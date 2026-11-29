@@ -68,7 +68,7 @@ Item {
                 }
                 trailing: Button { text: "Share"; flat: true; onClicked: root.log.push("share") }
             }
-            Rectangle { id: content; anchors.fill: parent; color: Theme.surface }
+            Rectangle { id: content; anchors.fill: parent; color: Theme.palette.surface }
         }
     }
 
@@ -81,11 +81,11 @@ Item {
             clip: true
             property alias bar: bar
             ScrollBar.vertical: ScrollBar { id: bar }
-            Rectangle { width: 200; height: 1000; color: Theme.control }
+            Rectangle { width: 200; height: 1000; color: Theme.palette.control }
         }
     }
 
-    Binding { id: brand; target: Theme; property: "accent"; value: "#ff8a3d"; when: false }
+    Binding { id: brand; target: Theme; property: "overrides"; value: ({ accent: "#ff8a3d" }); when: false }
 
     Component { id: progress; ProgressBar { width: 200 } }
     Component { id: busy; BusyIndicator { } }
@@ -128,7 +128,7 @@ Item {
 
         function test_button() {
             const b = make(button);
-            compare(b.height, Theme.controlHeight);
+            compare(b.height, Theme.metrics.controlHeight);
             mouseClick(b);
             compare(root.clicks, 1);
             b.forceActiveFocus(Qt.TabFocusReason);
@@ -154,7 +154,7 @@ Item {
 
         function test_icon_button_and_its_tooltip() {
             const b = make(iconButton);
-            compare(b.width, Theme.controlHeight);
+            compare(b.width, Theme.metrics.controlHeight);
             const delay = Theme.toolTipDelay;
             Theme.toolTipDelay = 30;
             const tip = find(b, i => i.shown !== undefined && i.text === "Reset view");
@@ -287,8 +287,8 @@ Item {
             verify(title);
             verify(title.visible);
             compare(win.bar.title, win.title);
-            compare(win.bar.height, Theme.titleBarHeight);
-            compare(win.content.mapToItem(null, 0, 0).y, Theme.titleBarHeight);
+            compare(win.bar.height, Theme.metrics.titleBarHeight);
+            compare(win.content.mapToItem(null, 0, 0).y, Theme.metrics.titleBarHeight);
 
             const file = barItem(win, "&File");
             verify(file);
@@ -361,9 +361,9 @@ Item {
 
         function test_application_window_carries_the_theme() {
             const win = openWindow();
-            compare(win.color, Theme.canvas);
-            compare(win.palette.highlight, Theme.accent);
-            compare(win.palette.text, Theme.text);
+            compare(win.color, Theme.palette.canvas);
+            compare(win.palette.highlight, Theme.palette.accent);
+            compare(win.palette.text, Theme.palette.text);
         }
 
         // ---- scroll bar, progress, busy
@@ -414,23 +414,23 @@ Item {
         // ---- theme
 
         function test_theme_switches_and_can_be_overridden() {
-            const dark = String(Theme.surface);     // (a colour read from a property stays live)
+            const dark = String(Theme.palette.surface);     // (a colour read from a property stays live)
             Theme.dark = false;
-            verify(String(Theme.surface) !== dark);
-            verify(Theme.text.hslLightness < 0.3);
+            verify(String(Theme.palette.surface) !== dark);
+            verify(Theme.palette.text.hslLightness < 0.3);
             Theme.dark = true;
-            compare(String(Theme.surface), dark);
+            compare(String(Theme.palette.surface), dark);
 
-            // A Binding overrides a token for as long as it is on, and
+            // A Binding overrides a palette role for as long as it is on, and
             // hands it back to the theme afterwards.
             const b = make(button, { primary: true });
-            const accent = String(Theme.accent);
+            const accent = String(Theme.palette.accent);
             brand.when = true;
-            compare(b.background.color, Qt.color("#ff8a3d"));
+            compare(b.background.fill, Qt.color("#ff8a3d"));
             brand.when = false;
-            compare(String(Theme.accent), accent);
+            compare(String(Theme.palette.accent), accent);
             Theme.dark = false;
-            verify(String(Theme.accent) !== accent);    // still following the theme
+            verify(String(Theme.palette.accent) !== accent);    // still following the theme
             Theme.dark = true;
         }
 
@@ -443,19 +443,27 @@ Item {
                 const la = luminance(a), lb = luminance(b);
                 return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
             }
-            for (const dark of [true, false]) {
-                Theme.dark = dark;
-                const tag = dark ? "dark " : "light ";
-                for (const ground of [Theme.surface, Theme.control]) {
-                    verify(contrast(Theme.text, ground) >= 7, tag + "text");
-                    verify(contrast(Theme.textSecondary, ground) >= 4.5, tag + "textSecondary");
-                    verify(contrast(Theme.textTertiary, ground) >= 3, tag + "textTertiary");
-                    verify(contrast(Theme.accent, ground) >= 3, tag + "accent");
-                    verify(contrast(Theme.driven, ground) >= 3, tag + "driven");
-                    verify(contrast(Theme.error, ground) >= 3, tag + "error");
+            // Every installed theme, in each mode it has. A theme may lower a
+            // target on purpose (ThemeSpec.contrastTargets), never skip one.
+            const defaults = { text: 7, textSecondary: 4.5, textTertiary: 3, accent: 3, driven: 3, error: 3, accentInk: 4.5 };
+            for (const spec of Theme.available) {
+                Theme.spec = spec;
+                for (const dark of [true, false]) {
+                    Theme.dark = dark;
+                    if (Theme.instance.dark !== dark)
+                        continue;                   // a one-mode theme
+                    const p = Theme.palette;
+                    const target = role => spec.contrastTargets[role] ?? defaults[role];
+                    const tag = spec.name + (dark ? " dark " : " light ");
+                    for (const ground of [p.surface, p.control]) {
+                        for (const role of ["text", "textSecondary", "textTertiary", "accent", "driven", "error"])
+                            verify(contrast(p[role], ground) >= target(role),
+                                   tag + role + ": " + contrast(p[role], ground).toFixed(2));
+                    }
+                    verify(contrast(p.accentInk, p.accent) >= target("accentInk"), tag + "accentInk");
                 }
-                verify(contrast(Theme.accentInk, Theme.accent) >= 4.5, tag + "accentInk");
             }
+            Theme.spec = Theme.quilt;
             Theme.dark = true;
         }
 

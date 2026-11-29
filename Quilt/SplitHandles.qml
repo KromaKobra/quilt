@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quilt.Style
 
 // Every split handle of a DockArea: hover feedback, cursors and dragging.
 //
@@ -64,11 +65,11 @@ Item {
         }
     }
 
-    // Draws the highlighted lines: a 2 px accent bar along each one, fainter
-    // while hovering, stronger while dragging.
+    // Draws the highlighted lines (Part.SplitHandle): a 2 px bar along each
+    // one, fainter while hovering, stronger while dragging (pressed).
     Repeater {
         model: handles.lines
-        delegate: Rectangle {
+        delegate: Part {
             id: line
             required property var modelData
             readonly property bool vertical: modelData.horizontal   // a row's handle is a vertical bar
@@ -76,8 +77,10 @@ Item {
             y: line.vertical ? line.modelData.y : line.modelData.y + line.modelData.height / 2 - 1
             width: line.vertical ? 2 : line.modelData.width
             height: line.vertical ? line.modelData.height : 2
-            radius: Math.min(width, height) / 2
-            color: handles.area.style.accent
+            kind: Part.SplitHandle
+            theme: handles.area.theme
+            hovered: true
+            pressed: handles.area.resizing
             opacity: handles.area.resizing ? 0.9 : 0.45
         }
     }

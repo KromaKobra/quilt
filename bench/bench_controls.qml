@@ -16,6 +16,8 @@ Item {
     width: 1200
     height: 900
 
+    property Item _built: null       // the inspector the switching benchmarks restyle
+
     // A 300-row inspector: 100 number fields, 100 toggles, 50 dropdowns and
     // 50 colour fields, made with Repeaters.
     Component {
@@ -97,6 +99,14 @@ Item {
         function initTestCase() {
             inspector.createObject(root).destroy();
             dock.createObject(root).destroy();
+            // Soft too, when installed: its look and font load once, here.
+            if (Theme.available.length > 1) {
+                Theme.spec = Theme.available[1];
+                inspector.createObject(root).destroy();
+                Theme.dark = !Theme.dark;
+                Theme.dark = !Theme.dark;
+                Theme.spec = Theme.quilt;
+            }
             wait(50);
         }
 
@@ -108,6 +118,42 @@ Item {
         function benchmark_dock_area_6_groups() {
             const item = dock.createObject(root);
             item.destroy();
+        }
+
+        // The same inspector under the bundled Soft theme (when it is
+        // installed): every part with shadows, a spring and gradients.
+        function benchmark_inspector_300_rows_soft() {
+            if (Theme.available.length < 2)
+                skip("Quilt.Themes isn't installed");
+            Theme.spec = Theme.available[1];
+            const item = inspector.createObject(root);
+            item.destroy();
+            Theme.spec = Theme.quilt;
+        }
+
+        // Switching the mode under a built 300-row inspector: what every
+        // part pays to restyle (instances are cached, so this is the
+        // restyling alone after the first round).
+        function benchmark_switch_mode_300_rows() {
+            if (!root._built)
+                root._built = inspector.createObject(root);
+            Theme.dark = !Theme.dark;
+        }
+
+        // Switching the theme under it: Quilt's own and Soft, in turn.
+        function benchmark_switch_theme_300_rows() {
+            if (Theme.available.length < 2)
+                skip("Quilt.Themes isn't installed");
+            if (!root._built)
+                root._built = inspector.createObject(root);
+            Theme.spec = Theme.spec === Theme.quilt ? Theme.available[1] : Theme.quilt;
+        }
+
+        function cleanupTestCase() {
+            if (root._built)
+                root._built.destroy();
+            Theme.spec = Theme.quilt;
+            Theme.dark = true;
         }
     }
 }

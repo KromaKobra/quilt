@@ -42,7 +42,7 @@ ApplicationWindow {
             Action { text: "Reset Layout"; onTriggered: dock.resetLayout() }
             Action { text: "Show Log"; onTriggered: dock.openPanel("log") }
             MenuSeparator { }
-            Action { text: "Dark Theme"; checkable: true; checked: Theme.dark; onTriggered: Theme.dark = !Theme.dark }
+            Action { text: "Dark Theme"; checkable: true; checked: Theme.instance.dark; onTriggered: Theme.dark = !Theme.dark }
         }
     }
 
@@ -165,7 +165,7 @@ ApplicationWindow {
                     required property string line
                     text: line
                     dim: true
-                    font.pixelSize: Theme.fontSizeSmall
+                    font.pixelSize: Theme.type.fontSizeSmall
                 }
                 Label {
                     anchors.centerIn: parent

@@ -12,8 +12,11 @@ import Quilt.Style
 T.BusyIndicator {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property int delay: 400   // ms of `running` before it appears
-    property color color: Theme.textSecondary   // the wheel's colour
+    property color color: wheel.ink     // the wheel's colour: the theme's (Part.Spinner) unless set
     readonly property bool showing: _shown   // whether it is visible now (after the delay)
 
     property bool _shown: false
@@ -53,13 +56,15 @@ T.BusyIndicator {
 
     contentItem: Item {
         opacity: control._shown ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.durationFast } }
+        Behavior on opacity { NumberAnimation { duration: control.theme.motion.durationFast } }
 
         // The turning wheel (see Quilt/Style/Spinner.qml).
         Spinner {
+            id: wheel
+            theme: control.theme
             anchors.fill: parent
             running: control._shown && control.visible
-            color: control.color
+            strokeColor: control.color
         }
     }
 }

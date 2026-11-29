@@ -27,6 +27,9 @@ import "Expr.js" as Expr
 T.Control {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     // ---- the value
 
     // The number. Bind it to your data: `value: shape.width`.
@@ -278,10 +281,10 @@ T.Control {
                                  && (displayText !== _format(Number(edit.shown) * displayScale, Math.max(0, decimals))
                                      || (suffix !== "" && !suffixText.visible))
     // The colour of the value text in each state.
-    readonly property color _ink: !enabled ? Theme.textTertiary
-                                  : edit.driven ? Theme.driven
-                                  : edit.mixed ? Theme.textSecondary
-                                  : edit.invalid ? Theme.textTertiary : Theme.text
+    readonly property color _ink: !enabled ? control.theme.palette.textTertiary
+                                  : edit.driven ? control.theme.palette.driven
+                                  : edit.mixed ? control.theme.palette.textSecondary
+                                  : edit.invalid ? control.theme.palette.textTertiary : control.theme.palette.text
 
     // Losing focus ends a run of key or wheel steps.
     on_FocusedChanged: if (!_focused) edit.flush()
@@ -407,9 +410,9 @@ T.Control {
 
     // ---- the control's own properties (sizes, focus, accessibility)
     implicitWidth: 96
-    implicitHeight: Theme.controlHeight
-    leftPadding: steppers ? Theme.controlHeight : Theme.controlPadding
-    rightPadding: steppers ? Theme.controlHeight : Theme.controlPadding
+    implicitHeight: control.theme.metrics.controlHeight
+    leftPadding: steppers ? control.theme.metrics.controlHeight : control.theme.metrics.controlPadding
+    rightPadding: steppers ? control.theme.metrics.controlHeight : control.theme.metrics.controlPadding
     // Reachable with Tab, but not focused by a click (a click starts typing in
     // the inner TextInput instead).
     activeFocusOnTab: true
@@ -424,8 +427,8 @@ T.Control {
     Accessible.onIncreaseAction: increase()
     Accessible.onDecreaseAction: decrease()
 
-    font.family: Theme.fontFamilyValue
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamilyValue
+    font.pixelSize: control.theme.type.fontSize
     font.features: ({ "tnum": 1 })              // digits of equal width: nothing shifts while dragging
 
     // Keys while the field has focus but isn't being typed into. `event =>`
@@ -463,9 +466,10 @@ T.Control {
     // Measures text widths in the field's font (used by displayText).
     FontMetrics { id: metrics; font: control.font }
 
-    // The field's background (FieldFrame.qml: a Face in the Field role).
+    // The field's background (FieldFrame.qml: the theme's Part.Field).
     background: FieldFrame {
         id: frame
+        theme: control.theme
         hovered: mouse.containsMouse || minus.containsMouse || plus.containsMouse
         focused: control.focused && !control.flat
         invalid: (edit.invalid || control._inputError !== "") && !control.flat
@@ -476,18 +480,20 @@ T.Control {
         level: control.position
         levelActive: control._scrub
 
-        // The slider fill, drawn from the left up to the value's position.
-        Rectangle {
+        // The slider fill, drawn from the left up to the value's position
+        // (Part.FieldLevel): square at its right end until it is full.
+        Part {
             z: 3                                // over the ring, as before
-            visible: frame.leveled && !frame.skinned
+            kind: Part.FieldLevel
+            theme: control.theme
+            visible: frame.leveled
             width: Math.round(parent.width * frame.level)
             height: parent.height
-            topLeftRadius: parent.radius
-            bottomLeftRadius: parent.radius
-            topRightRadius: frame.level >= 1 ? parent.radius : 0
-            bottomRightRadius: topRightRadius
-            color: frame.levelActive ? Theme.mix(Theme.controlFill, Theme.accent, 0.45)
-                 : frame.hovered ? Theme.mix(Theme.controlFill, Theme.text, 0.1) : Theme.controlFill
+            topRightRadius: frame.level >= 1 ? -1 : 0
+            bottomRightRadius: frame.level >= 1 ? -1 : 0
+            hovered: frame.hovered
+            pressed: frame.levelActive
+            driven: frame.driven
         }
     }
 
@@ -505,10 +511,10 @@ T.Control {
             anchors.verticalCenter: parent.verticalCenter
             visible: control.lead !== ""
             text: control.lead
-            color: Theme.textSecondary
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSize
-            renderType: Theme.textRenderType
+            color: control.theme.palette.textSecondary
+            font.family: control.theme.type.fontFamily
+            font.pixelSize: control.theme.type.fontSize
+            renderType: control.theme.type.textRenderType
         }
 
         // The value and suffix, shown when not typing.
@@ -524,16 +530,16 @@ T.Control {
                 text: control.displayText
                 color: control._ink
                 font: control.font
-                renderType: Theme.textRenderType
+                renderType: control.theme.type.textRenderType
             }
             Text {
                 id: suffixText
                 visible: control.suffix !== "" && !edit.mixed
                          && valueText.implicitWidth + implicitWidth <= content.room
                 text: control.suffix
-                color: edit.driven ? control._ink : Theme.textSecondary
+                color: edit.driven ? control._ink : control.theme.palette.textSecondary
                 font: control.font
-                renderType: Theme.textRenderType
+                renderType: control.theme.type.textRenderType
             }
         }
 
@@ -543,11 +549,11 @@ T.Control {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             visible: edit.driven && !control.editing
             text: "ƒ"
-            color: Theme.driven
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSize
+            color: control.theme.palette.driven
+            font.family: control.theme.type.fontFamily
+            font.pixelSize: control.theme.type.fontSize
             font.italic: true
-            renderType: Theme.textRenderType
+            renderType: control.theme.type.textRenderType
         }
 
         // The text input, shown only while typing (see beginEdit).
@@ -563,13 +569,13 @@ T.Control {
             clip: true
             selectByMouse: true
             // A theme may give text fields its own cursor shape (see Caret.qml).
-            cursorDelegate: Theme._ownCaret ? caret : null
+            cursorDelegate: (control.theme.motion.caretStyle !== ThemeSpec.Line) ? caret : null
             horizontalAlignment: control.steppers ? TextInput.AlignHCenter : TextInput.AlignLeft
-            color: Theme.text
-            selectionColor: Theme.textSelection
-            selectedTextColor: Theme.text
+            color: control.theme.palette.text
+            selectionColor: control.theme.palette.textSelection
+            selectedTextColor: control.theme.palette.text
             font: control.font
-            renderType: Theme.textRenderType
+            renderType: control.theme.type.textRenderType
             // Hints for on-screen keyboards: no word suggestions or capitals.
             inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
 
@@ -609,8 +615,8 @@ T.Control {
     MouseArea {
         id: mouse
         anchors.fill: parent
-        anchors.leftMargin: control.steppers ? Theme.controlHeight : 0
-        anchors.rightMargin: control.steppers ? Theme.controlHeight : 0
+        anchors.leftMargin: control.steppers ? control.theme.metrics.controlHeight : 0
+        anchors.rightMargin: control.steppers ? control.theme.metrics.controlHeight : 0
         enabled: control.enabled && !control.editing
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton
@@ -681,7 +687,7 @@ T.Control {
     component StepButton: MouseArea {
         id: button
         required property int direction
-        width: Theme.controlHeight
+        width: control.theme.metrics.controlHeight
         height: control.height
         visible: control.steppers
         enabled: control.enabled && !edit.readOnly && !edit.driven && !edit.mixed
@@ -695,21 +701,24 @@ T.Control {
         onReleased: repeat.stop()
         onCanceled: repeat.stop()
 
-        // The button's highlight, shown while hovered or pressed.
-        Face {
+        // The button's face (Part.StepButton). Quilt's own shows only while
+        // hovered or pressed.
+        Part {
+            id: stepFace
             anchors.fill: parent
             anchors.margins: 2
-            role: Face.Step
+            kind: Part.StepButton
+            theme: control.theme
             hovered: button.containsMouse
             pressed: button.pressed
-            visible: button.pressed || button.containsMouse
-            opacity: button.pressed ? 1 : 0.6
         }
         Icon {
             anchors.centerIn: parent
+            theme: control.theme
+            scale: stepFace.squish
             name: button.direction > 0 ? "plus" : "minus"
             size: 10
-            color: button.containsMouse ? Theme.text : Theme.textSecondary
+            color: button.containsMouse ? control.theme.palette.text : control.theme.palette.textSecondary
         }
         // Holding repeats, slowly at first and then faster.
         Timer {

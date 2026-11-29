@@ -17,6 +17,10 @@ import Quilt.Style
 Item {
     id: panel
 
+    // The theme this panel draws in: the ThemeScope it sits in. A ThemeScope
+    // set on the panel itself themes its tab group too.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     // Unique, stable id. Saved layouts refer to panels by it.
     required property string panelId
 
@@ -46,8 +50,9 @@ Item {
 
     // Fill behind the content. Set "transparent" to let whatever is behind
     // the dock area show through.
-    // Uses the docking style's panel colour once registered; the theme's before.
-    property color background: _manager && _manager.style ? _manager.style.panel : Theme.surface
+    // The theme's panel colour unless set; the panel keeps the theme's shape
+    // and shadow either way.
+    property color background: panel.theme.palette.surface
 
     // State (read-only for applications)
     // `readonly` properties are computed from the internal ones below; apps

@@ -9,26 +9,30 @@ import Quilt.Style
 T.MenuBarItem {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Theme.controlHeight
+    implicitHeight: control.theme.metrics.controlHeight
     horizontalPadding: 9
     verticalPadding: 0
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
 
     contentItem: Text {
         text: control.text.replace(/&(.)/g, "$1")      // drop mnemonic markers
         font: control.font
-        renderType: Theme.textRenderType
-        color: !control.enabled ? Theme.textTertiary
-             : control.highlighted || control.down ? Theme.text : Theme.textSecondary
+        renderType: control.theme.type.textRenderType
+        color: !control.enabled ? control.theme.palette.textTertiary
+             : control.highlighted || control.down ? control.theme.palette.text : control.theme.palette.textSecondary
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignHCenter
     }
 
-    background: Face {
-        role: Face.Tool
+    background: Part {
+        kind: Part.ToolButton
+        theme: control.theme
         hovered: control.down || control.highlighted
     }
 }

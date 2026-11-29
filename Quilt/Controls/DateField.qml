@@ -24,6 +24,9 @@ import Quilt.Style
 T.Control {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property date value: new Date()         // the date (and time); defaults to now
     property string mode: "date"            // "date", "time" or "datetime"
     property bool seconds: false            // show seconds in the time
@@ -245,9 +248,9 @@ T.Control {
     }
 
     implicitWidth: row.implicitWidth + leftPadding + rightPadding
-    implicitHeight: Theme.controlHeight
-    leftPadding: Theme.controlPadding
-    rightPadding: _hasDate ? Theme.controlHeight : Theme.controlPadding
+    implicitHeight: control.theme.metrics.controlHeight
+    leftPadding: control.theme.metrics.controlPadding
+    rightPadding: _hasDate ? control.theme.metrics.controlHeight : control.theme.metrics.controlPadding
     activeFocusOnTab: true
     focusPolicy: Qt.TabFocus
     opacity: enabled ? 1 : 0.4
@@ -256,8 +259,8 @@ T.Control {
     Accessible.description: [displayText, edit.stateText].filter(t => t !== "").join(", ")
     Accessible.readOnly: _locked
 
-    font.family: Theme.fontFamilyValue
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamilyValue
+    font.pixelSize: control.theme.type.fontSize
     font.features: ({ "tnum": 1 })
 
     // Left/Right move between segments; Up/Down step; digits type; Space opens
@@ -294,6 +297,7 @@ T.Control {
     }
 
     background: FieldFrame {
+        theme: control.theme
         hovered: hover.hovered
         focused: control.activeFocus
         invalid: edit.invalid
@@ -307,9 +311,9 @@ T.Control {
             anchors.verticalCenter: parent.verticalCenter
             visible: edit.mixed
             text: qsTr("Mixed")
-            color: Theme.textSecondary
+            color: control.theme.palette.textSecondary
             font: control.font
-            renderType: Theme.textRenderType
+            renderType: control.theme.type.textRenderType
         }
 
         Row {
@@ -328,9 +332,9 @@ T.Control {
 
                     Text {
                         text: part.modelData.before
-                        color: Theme.textTertiary
+                        color: control.theme.palette.textTertiary
                         font: control.font
-                        renderType: Theme.textRenderType
+                        renderType: control.theme.type.textRenderType
                         // A double space between date and time, kept as typed.
                         textFormat: Text.PlainText
                     }
@@ -340,16 +344,16 @@ T.Control {
                         text: part.current && control._typed !== ""
                               ? control._typed
                               : control._pad(control._get(control._date, part.modelData.key), part.modelData.digits)
-                        color: !control.enabled ? Theme.textTertiary : edit.driven ? Theme.driven : Theme.text
+                        color: !control.enabled ? control.theme.palette.textTertiary : edit.driven ? control.theme.palette.driven : control.theme.palette.text
                         font: control.font
-                        renderType: Theme.textRenderType
+                        renderType: control.theme.type.textRenderType
 
                         // The highlight behind the current segment.
                         Rectangle {
                             anchors { fill: parent; leftMargin: -2; rightMargin: -2; topMargin: -1; bottomMargin: -1 }
                             z: -1
-                            radius: Theme.controlRadius / 2
-                            color: Theme.textSelection
+                            radius: control.theme.metrics.controlRadius / 2
+                            color: control.theme.palette.textSelection
                             visible: part.current
                         }
 
@@ -479,10 +483,10 @@ T.Control {
                 destroy();
             }
 
-            enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.durationFast } }
-            exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.durationFast } }
+            enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: control.theme.motion.durationFast } }
+            exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: control.theme.motion.durationFast } }
 
-            background: PopupBackground { }
+            background: Part { kind: Part.Popup; theme: control.theme }
 
             contentItem: Column {
                 spacing: 4
@@ -491,16 +495,16 @@ T.Control {
                 // Header: previous month, "November 2026", next month.
                 Item {
                     width: parent.width
-                    height: Theme.controlHeight
+                    height: control.theme.metrics.controlHeight
                     IconButton { width: 22; height: 22; anchors.verticalCenter: parent.verticalCenter; iconName: "chevron-left"; onClicked: calendar.shift(-1) }
                     Text {
                         anchors.centerIn: parent
                         text: Qt.locale().standaloneMonthName(calendar.month, Locale.LongFormat) + " " + calendar.year
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSize
-                        font.weight: Theme.fontWeightStrong
-                        renderType: Theme.textRenderType
+                        color: control.theme.palette.text
+                        font.family: control.theme.type.fontFamily
+                        font.pixelSize: control.theme.type.fontSize
+                        font.weight: control.theme.type.fontWeightStrong
+                        renderType: control.theme.type.textRenderType
                     }
                     IconButton { width: 22; height: 22; anchors { right: parent.right; verticalCenter: parent.verticalCenter } iconName: "chevron-right"; onClicked: calendar.shift(1) }
                 }
@@ -516,10 +520,10 @@ T.Control {
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             text: Qt.locale().standaloneDayName((Qt.locale().firstDayOfWeek + index) % 7, Locale.NarrowFormat)
-                            color: Theme.textTertiary
-                            font.family: Theme.fontFamily
-                            font.pixelSize: Theme.fontSizeSmall
-                            renderType: Theme.textRenderType
+                            color: control.theme.palette.textTertiary
+                            font.family: control.theme.type.fontFamily
+                            font.pixelSize: control.theme.type.fontSizeSmall
+                            renderType: control.theme.type.textRenderType
                         }
                     }
                 }
@@ -546,9 +550,10 @@ T.Control {
                             height: 24
 
                             // The day's background: highlighted when selected or hovered, ringed for today.
-                            Face {
+                            Part {
                                 anchors { fill: parent; margins: 1 }
-                                role: Face.Item
+                                kind: Part.Item
+                                theme: control.theme
                                 checked: cell.selected
                                 hovered: cellHover.hovered
                                 marked: cell.today
@@ -556,11 +561,11 @@ T.Control {
                             Text {
                                 anchors.centerIn: parent
                                 text: cell.day.getDate()
-                                color: cell.selected ? Theme.accentInk : cell.inMonth ? Theme.text : Theme.textTertiary
-                                font.family: Theme.fontFamily
-                                font.pixelSize: Theme.fontSize
+                                color: cell.selected ? control.theme.palette.accentInk : cell.inMonth ? control.theme.palette.text : control.theme.palette.textTertiary
+                                font.family: control.theme.type.fontFamily
+                                font.pixelSize: control.theme.type.fontSize
                                 font.features: ({ "tnum": 1 })
-                                renderType: Theme.textRenderType
+                                renderType: control.theme.type.textRenderType
                             }
                             HoverHandler { id: cellHover }
                             // Picking a day keeps the time of day.

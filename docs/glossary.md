@@ -150,31 +150,45 @@ row                              ┌────────┬─────�
 
 ## Theme and drawing
 
-**Theme** — The one shared set of design values that all of Quilt draws with. `Theme` is a singleton: `Theme.accent`, `Theme.controlHeight`. `Quilt/Style/Theme.qml`
+**Theme** — The application's theme and the preferences that hold under any (`Theme.spec`, `Theme.dark`, `Theme.overrides`, `Theme.reduceMotion`). `Theme.instance` is the result. C++, in `Quilt/Style/native/quilttheme.h`; [theming](theming.md)
 
-**Token** — One named design value on `Theme`: a colour (`surface`, `accent`), a size (`rowHeight`), a duration (`duration`). An app restyles Quilt by setting tokens. [Visual design](visual-design.md#tokens)
+**Theme spec** — A whole theme as data (`ThemeSpec`): a palette per mode, type, metrics, motion, and its look. `Theme.quilt` is Quilt's own (`Quilt/Style/QuiltSpec.qml`); `Theme.available` lists the installed ones.
 
-**Theme spec** — A complete theme as data (`ThemeSpec`): every token's value, plus painters. `Theme.spec` is the current one; its tokens follow it. `Quilt/Style/ThemeSpec.qml`
+**Theme instance** — A spec made concrete for one mode and one set of overrides (`ThemeInstance`): what controls read (`theme.palette.text`, `theme.metrics.controlHeight`). Cached and shared; a new mode or theme is a new instance.
 
-**Look** / **feel** — A theme's colours, shapes and painters (its look) versus its sizes, motion and small behaviours (its feel). `Theme.feel` can borrow the feel from another spec, to tell the two apart.
+**ThemeScope** — An attached property that themes part of the item tree differently: another mode, other overrides, another spec. Controls read `ThemeScope.instance` once, at their root.
 
-**Dark** / **light** — The two modes of a theme, switched by `Theme.dark`. A spec's colours are usually written `dark ? darkValue : lightValue`.
+**Palette** (`Colors`) — The colours of one mode, by role: `surface`, `text`, `accent`, `highlight`, … [Visual design](visual-design.md#colour)
+
+**Role** — One named colour of a palette. **Overrides** replace roles over a theme (`Theme.overrides`, `ThemeScope.overrides`).
+
+**Metrics** / **type** / **motion** — A spec's sizes, fonts and timing (the press spring included). Read as `theme.metrics.gap`, `theme.type.fontSize`, `theme.motion.duration`.
+
+**Look** / **feel** — A theme's colours, materials and part styles (its look, a `Look`) versus its metrics and motion (its feel). `Theme.feel` can borrow the feel from another spec, to tell the two apart.
+
+**Dark** / **light** — The two modes of a theme: its `dark` and `light` palettes. `Theme.dark` asks for one; a theme with only one draws it whatever is asked.
 
 **Accent** — The one highlight colour, reserved for what is the user's: focus, selection, "on", the active panel.
 
-**Host** — A small type in `Quilt/Style` that draws one kind of part: `Face` (a control's body), `Surface` (a panel, popup or window background), `FocusRing`, `CheckIndicator`, `Track`, … Controls and docking draw through hosts. `Quilt/Style/Paint.js` explains the pattern.
+**Box** — The drawing primitive under every themed part: a rounded box in a material, with soft shadows outside and inside, drawn on the GPU in one batched pass. `Quilt/Style/native/quiltbox.h`
 
-**Painter** (or **skin**) — A Component a theme supplies to draw one kind of part its own way. The theme puts it in a slot of `Theme.skins` (`skins.field`, `skins.button`, …); the host for that part then creates it and stops drawing its own look. `Quilt/Style/Skins.qml`; [trying themes](try-themes-and-layouts.md#redrawing-a-part-painters)
+**Material** — What a box is made of: a fill or gradient, an edge, a pair of raise shadows (outside) and a pair of inset shadows (inside).
 
-**Face** — The host behind anything you press or type into. Its **role** (`Face.Field`, `Face.Button`, …) says what it is, and its states (hovered, pressed, focused, …) say how it looks right now. `Quilt/Style/Face.qml`
+**Elevation** — How far a box stands out (+1: its raise shadows) or is pressed in (−1: its inset shadows). A part's state sets it; the theme's spring moves it there.
 
-**Fill** / **ink** / **edge** — A host's resolved colours for its background, for what is drawn on it (text, glyphs), and for its outline. Painters draw with them so app overrides still apply.
+**Part** — One themed surface of a control or of docking: a button's face, a field, a panel, a switch's thumb. Its **kind** (`Part.Button`, `Part.Field`, …) says what it is, and its states (hovered, pressed, checked, …) say how it looks right now. Controls and docking draw through parts. `Quilt/Style/native/quiltpart.h`
 
-**Focus ring** — The outline around the control that has keyboard focus (or an invalid field). Created only when first needed. `Quilt/Style/FocusRing.qml`
+**Part style** — How one kind of part looks in each state (`PartStyle`): a material, colours, elevation, scale. The states that apply are laid over each other in a fixed order. [Theming](theming.md#part-styles-and-states)
+
+**Painter** — A Component a part style adds on top of the material, for what a material can't draw (ticks, scanlines). The part creates it, at its size. [Theming](theming.md#painters)
+
+**Fill** / **ink** — A part's resolved colours for its face and for what is drawn on it (text, glyphs). Controls and painters draw with them so app overrides still apply.
+
+**Focus ring** — What marks the control that has keyboard focus (or an invalid field): a `Part.FocusRing` around it, made only when first needed. Quilt's own is an outline; Soft's is a glow.
 
 **Glyph** / **icon** — Quilt's small line drawings (close, chevron, link…), drawn from SVG path data on a 12-unit grid. `Quilt/Style/Icon.qml`, `Icons.js`
 
-**DockStyle** — Docking's own colours and sizes, which default to the theme's tokens but can be overridden per docking system (`DockArea.style`). `Quilt/DockStyle.qml`
+**DockStyle** — Docking's sizes, timings and behaviour, which default to the theme's metrics and motion but can be overridden per docking system (`DockArea.style`). Docking's colours are the theme's. `Quilt/DockStyle.qml`
 
 **Seamless** — A docking look with no gaps or rounded corners: panels divided by hairlines (`style.gap: 1; style.radius: 0`).
 </content>

@@ -23,6 +23,10 @@ import Quilt.Style
 Item {
     id: stack
 
+    // The theme this stack draws in: its current panel's, so a ThemeScope on
+    // a DockPanel themes its tab group too; else its area's.
+    readonly property ThemeInstance theme: currentPanel ? currentPanel.theme : area.theme
+
     // `required property`: the Repeater (in DockArea) sets these on creation.
     required property string stackId
     required property var area
@@ -145,46 +149,33 @@ Item {
     property bool _resetDrag: false
 
     // ---------------------------------------------------------------------
-    //  Background: the tab strip and the content are one surface, parted by
-    //  a hairline. A Surface (Quilt.Style) so a theme can redraw the panel.
+    //  Background: the panel (Part.Panel, focused while its panel holds the
+    //  focus) and its tab strip over it (Part.TabStrip). In Quilt's own look
+    //  the strip and the content are one surface, parted by a hairline.
 
-    Surface {
+    Part {
         id: chrome
         anchors.fill: parent
-        slot: "panel"
+        kind: Part.Panel
+        theme: stack.theme
         radius: stack.style.radius
-        fill: stack.currentPanel ? stack.currentPanel.background : stack.style.panel
-        header: stack.style.tabHeight
-        headerFill: stack.style.tabBar
-        edge: Theme.panelOutline                // drawn by a theme's panel painter
-        edgeWidth: Theme.outlineWidth
-        active: !!stack.manager && !!stack.currentPanel && stack.manager.activePanel === stack.currentPanel
-        color: "transparent"                    // drawn by the parts below, or by the painter
-        border.width: 0
+        focused: !!stack.manager && !!stack.currentPanel && stack.manager.activePanel === stack.currentPanel
 
-        // Quilt's own drawing, in three pieces: the strip's background (rounded
-        // at the top), the content's background (rounded at the bottom), and the
-        // hairline between them. Hidden when a theme's painter draws the panel.
-        Rectangle {
-            visible: !chrome.skinned
+        // A panel's own background, where it has one, under its content only.
+        Box {
+            anchors { fill: parent; topMargin: stack.style.tabHeight }
+            visible: !!stack.currentPanel && !Qt.colorEqual(stack.currentPanel.background, stack.theme.palette.surface)
+            radius: 0
+            bottomLeftRadius: chrome.effectiveRadius
+            bottomRightRadius: chrome.effectiveRadius
+            color: stack.currentPanel ? stack.currentPanel.background : "transparent"
+        }
+        Part {
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: chrome.header
-            topLeftRadius: chrome.radius
-            topRightRadius: chrome.radius
-            color: chrome.headerFill
-        }
-        Rectangle {
-            visible: !chrome.skinned
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; topMargin: chrome.header; top: parent.top }
-            bottomLeftRadius: chrome.radius
-            bottomRightRadius: chrome.radius
-            color: chrome.fill
-        }
-        Rectangle {
-            visible: !chrome.skinned
-            anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: chrome.header - 1 }
-            height: 1
-            color: stack.style.border
+            height: stack.style.tabHeight
+            kind: Part.TabStrip
+            theme: stack.theme
+            focused: chrome.focused
         }
     }
 
@@ -211,7 +202,8 @@ Item {
             contentWidth: tabRow.width
             contentHeight: height
             interactive: false
-            clip: true
+            // Only when the tabs overflow: a theme's tab may cast a shadow.
+            clip: contentWidth > width
             boundsBehavior: Flickable.StopAtBounds
 
             // Wheel over the tabs scrolls them sideways. angleDelta is in eighths of a
@@ -259,17 +251,30 @@ Item {
                         Accessible.selected: current
                         Accessible.onPressAction: stack.select(modelData)
 
+                        // The tab's face (Part.Tab): checked when current, focused when
+                        // its panel is active. Quilt's own underlines the current tab.
+                        Part {
+                            id: tabFace
+                            anchors.fill: parent
+                            z: -1
+                            kind: Part.Tab
+                            theme: stack.theme
+                            checked: tab.current
+                            focused: tab.active
+                            hovered: tabHover.hovered
+                        }
+
                         // An invisible copy of the title in the heavier weight, only for measuring.
                         Text {
                             id: measure
                             visible: false
                             text: label.text
-                            font.family: stack.style.fontFamily
-                            font.pixelSize: stack.style.fontPixelSize
-                            font.weight: stack.style.fontWeightStrong
-                            font.capitalization: stack.style.capitalization
-                            font.letterSpacing: stack.style.letterSpacing
-                            renderType: stack.style.textRenderType
+                            font.family: stack.theme.type.fontFamilyTitle
+                            font.pixelSize: stack.theme.type.fontSize
+                            font.weight: stack.theme.type.fontWeightStrong
+                            font.capitalization: stack.theme.type.titleCapitalization
+                            font.letterSpacing: stack.theme.type.titleLetterSpacing
+                            renderType: stack.theme.type.textRenderType
                         }
 
                         // The panel's icon. sourceSize: decode it at 28 px (sharp on 2x screens).
@@ -297,36 +302,26 @@ Item {
                             }
                             text: tab.panel ? tab.panel.title : tab.modelData
                             elide: Text.ElideRight
-                            color: tab.current || tabHover.hovered ? stack.style.text : stack.style.textDim
-                            font.family: stack.style.fontFamily
-                            font.pixelSize: stack.style.fontPixelSize
-                            font.weight: tab.current ? stack.style.fontWeightStrong : stack.style.fontWeight
-                            font.capitalization: stack.style.capitalization
-                            font.letterSpacing: stack.style.letterSpacing
-                            renderType: stack.style.textRenderType
+                            color: tabFace.ink
+                            font.family: stack.theme.type.fontFamilyTitle
+                            font.pixelSize: stack.theme.type.fontSize
+                            font.weight: tab.current ? stack.theme.type.fontWeightStrong : stack.theme.type.fontWeight
+                            font.capitalization: stack.theme.type.titleCapitalization
+                            font.letterSpacing: stack.theme.type.titleLetterSpacing
+                            renderType: stack.theme.type.textRenderType
                         }
 
-                        // The underline (see Quilt/Style/TabFace.qml).
-                        TabFace {
-                            anchors.fill: parent
-                            current: tab.current
-                            active: tab.active
-                            hovered: tabHover.hovered
-                            inset: tab.inset
-                            accent: stack.style.accent
-                            faint: stack.style.textFaint
-                        }
 
                         // Shown on hover only. It sits in the space between
                         // tabs, over the end of the title, so no tab changes
                         // width when it appears.
                         IconButton {
                             id: closeButton
-                            style: stack.style
+                            theme: stack.theme
                             glyph: "close"
                             tip: qsTr("Close")
                             size: 16
-                            backdrop: stack.style.tabBar
+                            backdrop: tabFace.fill.a > 0 ? tabFace.fill : stack.theme.palette.surface
                             visible: !!tab.panel && tab.panel.closable && tabHover.hovered
                             anchors { right: parent.right; rightMargin: -4; verticalCenter: parent.verticalCenter }
                             onClicked: tab.panel.close()
@@ -402,10 +397,10 @@ Item {
                 }
                 text: stack.currentPanel ? stack.currentPanel.title : ""
                 elide: Text.ElideRight
-                color: stack.style.textDim
-                font.family: stack.style.fontFamily
-                font.pixelSize: stack.style.fontPixelSize
-                renderType: stack.style.textRenderType
+                color: stack.theme.palette.textSecondary
+                font.family: stack.theme.type.fontFamilyTitle
+                font.pixelSize: stack.theme.type.fontSize
+                renderType: stack.theme.type.textRenderType
             }
 
             // The same gestures as a tab (see above).
@@ -447,12 +442,12 @@ Item {
             // Fades in and out with the hover, instead of `visible`, so their room
             // stays reserved.
             opacity: !stack.style.buttonsOnHover || stripHover.hovered || stack.maximized ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.durationFast } }
+            Behavior on opacity { NumberAnimation { duration: stack.theme.motion.durationFast } }
 
             // Pop out: only for a floatable panel, and not for the only panel of a
             // pop-out (it is already in its own window).
             IconButton {
-                style: stack.style
+                theme: stack.theme
                 glyph: "popout"
                 tip: qsTr("Pop out into a new window")
                 visible: !!stack.currentPanel && !!stack.manager && stack.manager.canFloat(stack.currentPanel)
@@ -461,7 +456,7 @@ Item {
             }
             // Maximize / restore: only useful when there is more than one group.
             IconButton {
-                style: stack.style
+                theme: stack.theme
                 glyph: stack.maximized ? "restore" : "maximize"
                 tip: stack.maximized ? qsTr("Restore") : qsTr("Maximize")
                 visible: stack.maximized || stack.area.stackCount > 1
@@ -469,7 +464,7 @@ Item {
             }
             // Close: a tabbed panel has a close button on its tab; a solo one here.
             IconButton {
-                style: stack.style
+                theme: stack.theme
                 glyph: "close"
                 tip: qsTr("Close")
                 visible: stack.solo && stack.currentPanel.closable
@@ -490,16 +485,17 @@ Item {
 
     // Panel content is clipped to a rectangle. These two pieces, in the
     // colour behind the panels, round off its bottom corners. They are not
-    // drawn when that colour is see-through.
+    // drawn when that colour is see-through, nor round a panel with a shadow
+    // (they would cover it).
     // `a === 1` checks the colour is fully opaque.
     Repeater {
-        model: stack.style.radius > 0 && stack.style.background.a === 1 ? 2 : 0
+        model: chrome.effectiveRadius > 0 && chrome.overflow === 0 && stack.theme.palette.canvas.a === 1 ? 2 : 0
         // A Shape drawing a quarter-circle "corner cap" in the background colour.
         // The second copy is mirrored (xScale: -1) for the right-hand corner.
         delegate: Shape {
             id: cap
             required property int index
-            readonly property real r: stack.style.radius
+            readonly property real r: chrome.effectiveRadius
             x: index === 0 ? 0 : stack.width - r
             y: stack.height - r
             width: r
@@ -508,7 +504,7 @@ Item {
             transform: Scale { origin.x: cap.r / 2; xScale: cap.index === 0 ? 1 : -1 }
             ShapePath {
                 strokeWidth: -1
-                fillColor: stack.style.background
+                fillColor: stack.theme.palette.canvas
                 startX: 0
                 startY: 0
                 PathArc { x: cap.r; y: cap.r; radiusX: cap.r; radiusY: cap.r; direction: PathArc.Counterclockwise }
@@ -576,12 +572,11 @@ Item {
     // an inline component; it reads colours from the docking `style`.
     component IconButton: Item {
         id: button
-        required property DockStyle style
+        required property ThemeInstance theme
         property string glyph                  // an Icon name: close | popout | maximize | restore
         property string tip
         property real size: 20
         property color backdrop: "transparent"  // hides what the button sits over
-        readonly property bool skinned: Theme.skins.button !== null
         // A signal: whoever uses the button reacts with `onClicked: ...`.
         signal clicked()
 
@@ -595,24 +590,26 @@ Item {
         // A backdrop that hides what the button sits over (the end of a tab title).
         Rectangle {
             anchors.fill: parent
-            radius: Theme.controlRadius
-            color: button.skinned ? "transparent" : button.backdrop
+            radius: button.theme.metrics.controlRadius
+            color: button.backdrop
         }
-        // The hover highlight: a Face (Quilt.Style) so a theme can redraw it.
-        Face {
+        // The button's face (Part.ToolButton).
+        Part {
+            id: face
             anchors.fill: parent
-            role: Face.Tool
+            kind: Part.ToolButton
+            theme: button.theme
             hovered: hover.hovered
             pressed: tap.pressed
-            color: button.skinned ? "transparent" : button.style.tabHover
-            visible: hover.hovered
         }
 
         Icon {
             anchors.centerIn: parent
+            theme: button.theme
+            scale: face.squish
             name: button.glyph
             size: 12
-            color: hover.hovered ? button.style.text : button.style.textDim
+            color: hover.hovered ? button.theme.palette.text : button.theme.palette.textSecondary
         }
 
         HoverHandler { id: hover }

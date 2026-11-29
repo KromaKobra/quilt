@@ -10,9 +10,12 @@ import Quilt.Style
 // turns the property on for everything.
 //
 // Built on T.CheckBox (Qt's template: click and Space handling, focus,
-// accessibility). The box is drawn by CheckIndicator (Quilt.Style).
+// accessibility). The box is drawn by CheckPart (Quilt.Style).
 T.CheckBox {
     id: control
+
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
 
     // Parameter state: the same members on every value control (see
     // ValueEdit.qml and docs/controls-guide.md §5-6).
@@ -51,15 +54,15 @@ T.CheckBox {
     }
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Theme.controlHeight
+    implicitHeight: control.theme.metrics.controlHeight
     spacing: 8
     hoverEnabled: true
     opacity: enabled ? 1 : 0.4
 
     Accessible.description: edit.stateText
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
 
     // The template must not flip the box by itself: every change goes
     // through `edit`, so the box always shows the application's value.
@@ -68,15 +71,14 @@ T.CheckBox {
     nextCheckState: function() { return control.checkState; }
     onClicked: control._toggle()
 
-    // The box (see Quilt/Style/CheckIndicator.qml).
-    indicator: CheckIndicator {
+    // The box (see Quilt/Style/CheckPart.qml).
+    indicator: CheckPart {
+        theme: control.theme
         x: control.leftPadding
         y: Math.round((control.height - height) / 2)
-        width: 14
-        height: 14
         on: control.checked || edit.mixed
         mixed: edit.mixed
-        driven: edit.driven
+        driven: edit.driven && on
         hovered: control.hovered
         pressed: control.down
         readOnly: edit.readOnly
@@ -90,8 +92,8 @@ T.CheckBox {
         visible: control.text !== ""
         text: control.text
         font: control.font
-        renderType: Theme.textRenderType
-        color: Theme.text
+        renderType: control.theme.type.textRenderType
+        color: control.theme.palette.text
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }

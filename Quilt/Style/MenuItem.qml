@@ -1,4 +1,5 @@
 import QtQuick
+import Quilt.Style
 import QtQuick.Templates as T
 
 // One row of a Menu. Shows the action's shortcut at the right, a tick when
@@ -9,6 +10,9 @@ import QtQuick.Templates as T
 // the `triggered()` and `toggled()` signals. This file draws the row.
 T.MenuItem {
     id: control
+
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
 
     // Shown at the right instead of the action's shortcut.
     property string shortcutText: shortcut.nativeText
@@ -21,14 +25,14 @@ T.MenuItem {
 
     // The standard template sizing rule (see Menu.qml).
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Theme.controlHeight + 2                                  // 2 px taller than a control, for easy aiming
+    implicitHeight: control.theme.metrics.controlHeight + 2                                  // 2 px taller than a control, for easy aiming
 
     leftPadding: 8 + leadingWidth
     rightPadding: 8 + (control.subMenu ? 16 : 0)
     verticalPadding: 0
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
 
     // The row's content: the label at the left and the shortcut at the right.
     contentItem: Item {
@@ -42,9 +46,9 @@ T.MenuItem {
             width: Math.min(implicitWidth, parent.width - (keys.visible ? keys.implicitWidth + 12 : 0))
             text: control._label
             font: control.font
-            renderType: Theme.textRenderType
+            renderType: control.theme.type.textRenderType
             elide: Text.ElideRight
-            color: control.enabled ? Theme.text : Theme.textTertiary
+            color: control.enabled ? control.theme.palette.text : control.theme.palette.textTertiary
         }
         // The shortcut, dimmed and smaller. Hidden on rows that open a sub-menu.
         Text {
@@ -52,39 +56,42 @@ T.MenuItem {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             visible: text !== "" && !control.subMenu
             text: control.shortcutText
-            font.family: Theme.fontFamily
-            font.pixelSize: Theme.fontSizeSmall
-            renderType: Theme.textRenderType
-            color: Theme.textTertiary
+            font.family: control.theme.type.fontFamily
+            font.pixelSize: control.theme.type.fontSizeSmall
+            renderType: control.theme.type.textRenderType
+            color: control.theme.palette.textTertiary
         }
     }
 
     // The tick shown in front of a checked row. `indicator` and `arrow` are slots
     // the template provides; it places them and decides when they matter.
     indicator: Icon {
+        theme: control.theme
         x: 8
         y: Math.round((control.height - height) / 2)
         name: "check"
-        color: control.enabled ? Theme.text : Theme.textTertiary
+        color: control.enabled ? control.theme.palette.text : control.theme.palette.textTertiary
         visible: control.checked
     }
 
     // The arrow shown on a row that opens a sub-menu. `!!x` turns any value into
     // true or false (null becomes false, an object true).
     arrow: Icon {
+        theme: control.theme
         x: control.width - width - 8
         y: Math.round((control.height - height) / 2)
         name: "chevron-right"
         size: 10
-        color: control.enabled ? Theme.textSecondary : Theme.textTertiary
+        color: control.enabled ? control.theme.palette.textSecondary : control.theme.palette.textTertiary
         visible: !!control.subMenu
     }
 
     // The highlight behind the row under the pointer or keyboard selection.
-    background: Face {
+    background: Part {
         implicitWidth: 120
         implicitHeight: 0
-        role: Face.Item
+        kind: Part.Item
+        theme: control.theme
         hovered: control.highlighted && control.enabled
     }
 

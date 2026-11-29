@@ -4,6 +4,7 @@
 // lets the QML compiler check it.
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quilt.Style
 import QtQuick.Templates as T
 
 // A dropdown or context menu. Fill it with Actions, MenuItems,
@@ -20,6 +21,9 @@ import QtQuick.Templates as T
 // supplies only the look (contentItem, background, delegate, sizing).
 T.Menu {
     id: control
+
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
 
     // The width of the widest row, measured each time the menu opens.
     property real _itemWidth: 0
@@ -81,16 +85,18 @@ T.Menu {
     }
 
     // Fade in and out instead of popping.
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.durationFast } }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.durationFast } }
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: control.theme.motion.durationFast } }
+    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: control.theme.motion.durationFast } }
 
-    background: PopupBackground {
+    background: Part {
+        kind: Part.Popup
+        theme: control.theme
         implicitWidth: 160
         implicitHeight: 8
     }
 
     // Behind a modal menu, the rest of the window is dimmed; behind an ordinary
     // one, nothing is drawn. (T.Overlay is the layer popups are shown in.)
-    T.Overlay.modal: Rectangle { color: Theme.alpha(Theme.canvas, 0.5) }
+    T.Overlay.modal: Rectangle { color: Theme.alpha(control.theme.palette.canvas, 0.5) }
     T.Overlay.modeless: Item { }
 }

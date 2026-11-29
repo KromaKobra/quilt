@@ -708,12 +708,14 @@ function limits(node, horizontal, opts, cache) {
 function minimumSize(root, opts) {
     if (!root)
         return { width: 0, height: 0 };
-    return { width: limits(root, true, opts, {}).min, height: limits(root, false, opts, {}).min };
+    var m = 2 * ((opts && opts.margin) || 0);
+    return { width: limits(root, true, opts, {}).min + m, height: limits(root, false, opts, {}).min + m };
 }
 
 // Lays the tree out in a width x height rectangle. This is the one function
 // that turns the tree into positions on screen.
-//   opts: { gap, tabHeight, constraints, maximized: stackId }
+//   opts: { gap, margin, tabHeight, constraints, maximized: stackId }
+// `margin` keeps the panels that far in from the rectangle's edges.
 // Returns { rects: { nodeId: rect }, handles: { "splitId:i": handle },
 //           stackIds: [...] } where a handle is the gap between children i
 // and i + 1: { x, y, width, height, horizontal, splitId, index }.
@@ -723,17 +725,18 @@ function computeLayout(root, width, height, opts) {
     var out = { rects: {}, handles: {}, stackIds: [] };
     if (!root)
         return out;
-    var w = Math.max(0, width), h = Math.max(0, height);
+    var e = o.margin || 0;
+    var w = Math.max(0, width - 2 * e), h = Math.max(0, height - 2 * e);
     // A maximized stack takes the whole area; nothing else is laid out.
     if (o.maximized) {
         var m = findStack(root, o.maximized);
         if (m) {
-            out.rects[m.id] = { x: 0, y: 0, width: w, height: h };
+            out.rects[m.id] = { x: e, y: e, width: w, height: h };
             out.stackIds.push(m.id);
             return out;
         }
     }
-    _layoutNode(root, 0, 0, w, h, o, out, {});
+    _layoutNode(root, e, e, w, h, o, out, {});
     return out;
 }
 

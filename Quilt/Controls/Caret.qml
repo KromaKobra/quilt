@@ -2,14 +2,17 @@ import QtQuick
 import Quilt.Style
 
 // The text cursor for a theme whose caret isn't Qt's thin line
-// (Theme.caretStyle): a bar, a block or an underline. Used as a text
+// (Motion.caretStyle): a bar, a block or an underline. Used as a text
 // input's cursorDelegate; the input places it and sets its height. It
 // blinks, except with motion reduced.
 //
-// A theme opts in through Theme.caretStyle; Theme._ownCaret is true then,
-// and the text fields set `cursorDelegate: Theme._ownCaret ? caret : null`.
+// A theme opts in through Motion.caretStyle; the text fields then set
+// `cursorDelegate: theme.motion.caretStyle !== ThemeSpec.Line ? caret : null`.
 Item {
     id: caret
+
+    // The theme this caret draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
 
     // Whether the input wants its cursor shown now (it has focus, say).
     // `(parent as TextInput)?.cursorVisible`: if the parent is a TextInput, its
@@ -19,13 +22,13 @@ Item {
     property bool _lit: true   // the blink phase: on or off
 
     // A bar is 2 px wide; a block or underline about the width of a character.
-    width: Theme.caretStyle === ThemeSpec.Bar ? 2 : Math.round(Theme.fontSize * 0.6)
+    width: caret.theme.motion.caretStyle === ThemeSpec.Bar ? 2 : Math.round(caret.theme.type.fontSize * 0.6)
     visible: _on && _lit
 
     Rectangle {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: Theme.caretStyle === ThemeSpec.Underline ? 2 : parent.height
-        color: Theme.caretStyle === ThemeSpec.Block ? Theme.alpha(Theme.text, 0.65) : Theme.text
+        height: caret.theme.motion.caretStyle === ThemeSpec.Underline ? 2 : parent.height
+        color: caret.theme.motion.caretStyle === ThemeSpec.Block ? Theme.alpha(caret.theme.palette.text, 0.65) : caret.theme.palette.text
     }
 
     // Blinks every 530 ms while shown (not at all with motion reduced), and
@@ -33,7 +36,7 @@ Item {
     Timer {
         interval: 530
         repeat: true
-        running: caret._on && Theme.duration > 0
+        running: caret._on && caret.theme.motion.duration > 0
         onTriggered: caret._lit = !caret._lit
         onRunningChanged: caret._lit = true
     }

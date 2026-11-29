@@ -50,13 +50,13 @@ export QT_FORCE_STDERR_LOGGING=1
 
 ## Run the examples
 
-From the repository root. `-I .` puts the `Quilt/` folder on the import path:
+From the repository root, after building Quilt (`cmake -S . -B build/quilt -G Ninja && cmake --build build/quilt`, or `./run-tests.sh`, which builds first). `-I build/quilt/qml` puts the built modules on the import path:
 
 ```sh
-qml6 -I . examples/minimal.qml       # four panels and a small inspector: the quick-start app
-qml6 -I . examples/gallery.qml       # every control in every state, no docking
-qml6 -I . examples/sandbox.qml       # a small editor: every layer, stateful panels to test against
-qml6 -I . examples/try-theme.qml     # the gallery under a theme you edit
+qml6 -I build/quilt/qml examples/minimal.qml       # four panels and a small inspector: the quick-start app
+qml6 -I build/quilt/qml examples/gallery.qml       # every control in every state, no docking
+qml6 -I build/quilt/qml examples/sandbox.qml       # a small editor: every layer, stateful panels to test against
+qml6 -I build/quilt/qml examples/try-theme.qml     # the gallery under a theme you edit
 ```
 
 [try-themes-and-layouts.md](try-themes-and-layouts.md) is a guide to trying looks and panel layouts in these examples.
@@ -64,9 +64,9 @@ qml6 -I . examples/try-theme.qml     # the gallery under a theme you edit
 Useful variations:
 
 ```sh
-QT_QPA_PLATFORM=xcb qml6 -I . examples/sandbox.qml        # force X11 (XWayland) instead of Wayland
-QT_QUICK_CONTROLS_STYLE=Fusion qml6 -I . examples/sandbox.qml
-QT_QPA_PLATFORM=offscreen timeout 5 qml6 -I . examples/sandbox.qml   # smoke-load without a window:
+QT_QPA_PLATFORM=xcb qml6 -I build/quilt/qml examples/sandbox.qml        # force X11 (XWayland) instead of Wayland
+QT_QUICK_CONTROLS_STYLE=Fusion qml6 -I build/quilt/qml examples/sandbox.qml
+QT_QPA_PLATFORM=offscreen timeout 5 qml6 -I build/quilt/qml examples/sandbox.qml   # smoke-load without a window:
                                                                       # any QML error is printed, exit 124 = loaded fine
 ```
 
@@ -98,20 +98,21 @@ It also has:
 ./run-tests.sh
 ```
 
-This runs `qmllint` over the modules and examples, then every `tests/tst_*.qml` with the **offscreen** platform: no window appears, and it works over SSH and in CI. It exits non-zero on any failure, including any lint message. It also points `XDG_CONFIG_HOME` at a temporary directory, so the autosave and section-state tests never touch your real settings.
+This builds Quilt's modules into `build/quilt/qml` (configuring the build the first time; `QUILT_BUILD` picks another folder), runs `qmllint` over the modules and examples, then every `tests/tst_*.qml` with the **offscreen** platform: no window appears, and it works over SSH and in CI. It exits non-zero on any failure, including any lint message. It also points `XDG_CONFIG_HOME` at a temporary directory, so the autosave and section-state tests never touch your real settings.
 
 The same thing by hand:
 
 ```sh
 BIN="$(qmake6 -query QT_INSTALL_BINS)"
-QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 "$BIN/qmltestrunner" -import . -input tests
+cmake --build build/quilt
+QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 "$BIN/qmltestrunner" -import build/quilt/qml -input tests
 ```
 
 To run one file, or one test function:
 
 ```sh
 ./run-tests.sh -input tests/tst_layout_tree.qml       # args replace "-input tests"
-QT_QPA_PLATFORM=offscreen "$BIN/qmltestrunner" -import . -input tests/tst_dock_area.qml DockArea::test_pop_out_moves_panel_into_its_own_window
+QT_QPA_PLATFORM=offscreen "$BIN/qmltestrunner" -import build/quilt/qml -input tests/tst_dock_area.qml DockArea::test_pop_out_moves_panel_into_its_own_window
 ```
 
 To watch the integration tests run in a real window, drop `QT_QPA_PLATFORM=offscreen` (and add `-platform xcb` or `wayland` if needed).
@@ -131,7 +132,9 @@ To watch the integration tests run in a real window, drop `QT_QPA_PLATFORM=offsc
 | `tst_inspector.qml` | the label column and its divider; label clicks and label scrubbing; the modified dot and reset; the row menu and the Menu key; sections (toggle, Ctrl+click, keys, modified dot, saved state); filtering; narrow restacking; generated rows from arrays, `ListModel`s and parameter objects; row reuse across selections; custom delegates |
 | `tst_expression.qml` | the parser and evaluator: precedence, functions, constants, units, errors, lists, and that names such as `constructor` reach nothing |
 | `tst_params.qml` | `Parameter`, `ParameterSet`, `MergedParameter`: name lookup, dependency order, cycles and their recovery, add/remove at runtime, save/restore, merged values and edits; controls bound to parameters; the row menu's linking items (Copy Reference, Paste as Link, Edit and Remove Expression) |
-| `tst_chrome.qml` | `Button`, `IconButton` and tooltips; `Menu` and checkable actions following the application; submenus; the `TitleBar` (title, menus, slots, window buttons, resize edges); `ApplicationWindow`; scroll bar, progress bar, busy indicator; the theme switching, overriding and meeting its contrast targets in both themes |
+| `tst_chrome.qml` | `Button`, `IconButton` and tooltips; `Menu` and checkable actions following the application; submenus; the `TitleBar` (title, menus, slots, window buttons, resize edges); `ApplicationWindow`; scroll bar, progress bar, busy indicator; the theme switching and overriding; every installed theme meeting its contrast targets in each of its modes |
+| `tst_theme_spec.qml` | the theme engine: switching specs, overrides, derived roles, one-mode themes, reduced motion, borrowed feel, a destroyed spec, shared instances; `ThemeScope` over a subtree and into popups; part styles laying their states over each other, `base`, fallbacks, the press spring |
+| `tst_primitives.qml` | `Box` (corners, shadows and elevation); Quilt's own look part by part; focus rings and flashes made only when needed; painters following the theme and its mode |
 | `tst_accessibility.qml` | accessible roles, names taken from row labels, values and states described in words |
 
 ### What can't be automated
@@ -149,6 +152,7 @@ Each of those steps is tested, but the actual gesture on your desktop must be ch
 - **Double-clicking the title bar.** QtTest's simulated clicks never count as a double tap for a `TapHandler`, so the tests call `toggleMaximized()` directly.
 - **Popups as real windows** (`Theme.popupType = Popup.Window`), which depend on the platform.
 - **Screen readers.** The tests check the roles, names and descriptions Quilt sets; what a screen reader then says depends on the platform's accessibility bridge.
+- **The GPU path of `Box`.** The tests and screenshots use the software renderer, where a Box rasterises itself on the CPU with the same formulas as its shader. After changing `Quilt/Style/native/quiltbox.cpp` or its shaders, run an example in a real window (any GPU backend) and look: `QSG_RENDERER_DEBUG=render` also prints how the boxes were batched.
 
 ## Lint
 
@@ -156,10 +160,10 @@ Each of those steps is tested, but the actual gesture on your desktop must be ch
 
 ```sh
 BIN="$(qmake6 -query QT_INSTALL_BINS)"
-"$BIN/qmllint" -I . Quilt/*.qml Quilt/Style/*.qml Quilt/Controls/*.qml Quilt/Params/*.qml examples/*.qml
+"$BIN/qmllint" -I build/quilt/qml Quilt/*.qml Quilt/Style/*.qml Quilt/Controls/*.qml Quilt/Params/*.qml examples/*.qml
 ```
 
-Qt 6.12's qmllint wrongly reports "not declared as singleton in qmldir" for a singleton linted as a file, so the script lints `Theme.qml`, `Expression.qml`, `Clipboard.qml` and `ColorHistory.qml` with `--import disable`. Linting the modules (`"$BIN/qmllint" -I . -M Quilt Quilt.Style Quilt.Controls Quilt.Params`) has no such problem.
+Qt 6.12's qmllint wrongly reports "not declared as singleton in qmldir" for a singleton linted as a file, so the script lints `Expression.qml`, `Clipboard.qml` and `ColorHistory.qml` with `--import disable`. Linting the modules (`"$BIN/qmllint" -I build/quilt/qml -M Quilt Quilt.Style Quilt.Controls Quilt.Params`) has no such problem.
 
 `examples/cpp-host/Main.qml` uses a C++ type, so it is linted by its CMake build instead: `cmake --build <dir> --target all_qmllint`.
 
@@ -194,7 +198,7 @@ qml6 -I /path/to/quilt /tmp/try.qml
 To check visuals without a display (handy in CI or over SSH), load a window offscreen and grab it:
 
 ```qml
-// shot.qml: qml6 -I . shot.qml -- file:///abs/path/examples/sandbox.qml /tmp/out.png
+// shot.qml: qml6 -I build/quilt/qml shot.qml -- file:///abs/path/examples/sandbox.qml /tmp/out.png
 import QtQuick
 QtObject {
     id: shot
@@ -216,7 +220,7 @@ QtObject {
 ```
 
 ```sh
-QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 qml6 -I . shot.qml -- file://$PWD/examples/sandbox.qml /tmp/sandbox.png
+QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 qml6 -I build/quilt/qml shot.qml -- file://$PWD/examples/sandbox.qml /tmp/sandbox.png
 ```
 
 Before grabbing, you can call the API to stage a state: `popOut(...)`, `toggleMaximized(...)`, or a simulated hover (`manager.beginDrag(panel, area); area.dragMoved(x, y)`) to render the drop preview.
@@ -237,8 +241,11 @@ shot /tmp/dropdown.png
 eval Theme.dark = false
 wait 300
 shot /tmp/dropdown-light.png
+eval Theme.spec = Theme.available[1]    # the first bundled theme (Soft), when installed
+wait 300
+shot /tmp/dropdown-soft.png
 END
-QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 build/quiltshot/quiltshot examples/gallery.qml /tmp/menus.txt
+QUILT_IMPORT=build/quilt/qml QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 build/quiltshot/quiltshot examples/gallery.qml /tmp/menus.txt
 ```
 
 `main.cpp` lists every command. `QT_SCALE_FACTOR=2` checks the 2× rendering, where blurred hairlines and misaligned glyphs show.
@@ -246,7 +253,7 @@ QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 build/quiltshot/quiltshot examples/g
 ## Debugging drags
 
 ```sh
-QT_LOGGING_RULES="quilt.drag.debug=true" qml6 -I . examples/sandbox.qml
+QT_LOGGING_RULES="quilt.drag.debug=true" qml6 -I build/quilt/qml examples/sandbox.qml
 ```
 
 Each drag logs its start, the accepted drop target, and how it ended:
@@ -261,7 +268,7 @@ A drop that ends with `-> cancel` when you expected a tear-off means the last po
 
 ## Manual test checklist
 
-Run `qml6 -I . examples/sandbox.qml` and go through the list. Do it on each platform you ship (Wayland, X11/XWayland, Windows, macOS).
+Run `qml6 -I build/quilt/qml examples/sandbox.qml` and go through the list. Do it on each platform you ship (Wayland, X11/XWayland, Windows, macOS).
 
 **Rearranging**
 

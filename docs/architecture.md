@@ -17,7 +17,7 @@ Quilt.Style  ◄──  Quilt            (docking)
 1. **Every panel is flexible by default:** resizable, rearrangeable, tabbable, maximizable, and able to pop out into its own window. Restrictions are opt-in per panel.
 2. **Multi-window, multi-monitor.** A popped-out window is a full docking host, not a floating box.
 3. **Stable.** Moving a panel must never lose its state, and the layout must stay valid under any sequence of operations.
-4. **Simple to adopt.** Pure QML, one folder, a small API. The only requirements are Qt Quick, Controls and Shapes.
+4. **Simple to adopt.** One folder, a small API, one CMake build. The requirements are Qt Quick, Controls, Shapes and Shader Tools.
 5. **Works on Wayland.** Wayland forbids reading global coordinates and positioning windows, which rules out the classic "drag the floating window around" approach.
 6. **The application owns its data.** Controls show the application's value and hand every edit back. Quilt keeps no copy, no undo history and no object model.
 
@@ -47,7 +47,7 @@ Quilt.Style  ◄──  Quilt            (docking)
 | `SplitHandles.qml` | One item per area that handles every split line: hover highlight, cursors, dragging, snapping. |
 | `DockPanel.qml` | The developer's panel: configuration plus content (its children). |
 | `DockWindow.qml` | Default pop-out window: an `ApplicationWindow` wrapping a secondary `DockArea`. |
-| `DockStyle.qml`, `Dock.qml` | Theme values and enums. |
+| `DockStyle.qml`, `Dock.qml` | Docking's sizes and timings, and enums. |
 
 ## The layout model
 
@@ -256,28 +256,31 @@ It returns `false`, and leaves everything untouched, for unparseable input or an
 
 ### The theme
 
-**In short:** one shared object, `Theme`, holds every colour, size and timing. Each of its values is a binding to the current *theme spec*, so changing the spec, or `Theme.dark`, repaints everything that uses it.
+**In short:** a theme is data (a `ThemeSpec`); Quilt makes it concrete once per mode (a `ThemeInstance`, cached), and every control reads the instance of the `ThemeScope` it sits in. Controls and docking draw every themed surface as a `Part`, which looks up its `PartStyle` for its current state and draws itself as a `Box`: one GPU primitive for rounded boxes with soft shadows. [theming.md](theming.md) is the full account; this is the outline.
 
-Three types in `Quilt/Style/` make up the theme:
+The engine is C++, in `Quilt/Style/native/`:
 
-| Type | Role |
+| File | Role |
 |---|---|
-| `Theme.qml` | A singleton of **tokens**. Everything reads tokens from here. Each token is bound to the current spec: `property color surface: _look().surface` |
-| `ThemeSpec.qml` | **One theme as data**: a value for every token (Quilt's own look by default; colours written `dark ? "#1a1c20" : "#fafafb"`), plus its painters |
-| `Skins.qml` | The **painter slots** of a spec: `field`, `button`, `panel`, `popup`, `check`, … each null (Quilt's own drawing) or a Component that draws that part instead |
+| `quiltbox.h/.cpp`, `quiltboxpaint.h`, `shaders/box.*` | **Box**: a rounded box in a **Material** (fill or gradient, edge, two raise and two inset shadows) at an **elevation** (+1 raised, −1 pressed in). One `QSGMaterial` type for every box; all parameters travel in the vertices, so the scene graph merges boxes into few draw calls. Shadows are an analytic Gaussian of the box's signed distance field, in the fragment shader. Under the software renderer the box rasterises itself with the same formulas (`quiltboxpaint.h`) |
+| `quilttokens.h/.cpp` | The plain groups a theme is made of: `Colors` (a palette), `Typography`, `Metrics`, `Motion` |
+| `quiltpartstyle.h/.cpp` | `PartState`, `PartStyle` (states laid over each other in a fixed order, `base` styles) and `Look` (a theme's materials and part styles, with a fallback chain between related parts) |
+| `quilttheme.h/.cpp` | `ThemeSpec`; `ThemeInstance` (a spec for one mode and set of overrides: its palette, the Look created for it); the `Theme` singleton (the application's spec, mode, overrides, and the instance cache); `ThemeScope` (an attached property propagated down the item tree, popups and pop-out windows included) |
+| `quiltpart.h/.cpp` | **Part**: a Box that resolves its style for its kind and state, moves elevation and scale on the theme's spring, and makes its focus ring, flash and painter only when needed |
 
-- **Switching.** `Theme.spec` is the current spec. `_look()` returns it (or Quilt's own `Theme.quilt` if the spec was destroyed), and every colour and shape token reads through it. Sizes, motion and small behaviours read through `_feel()` instead, which returns `Theme.feel` when set, so a look can be tried with another theme's feel.
-- **Dark and light.** `Theme.dark` is passed down to the spec (`_syncMode()`), whose colours then switch. A spec that has only one mode (`modes: ThemeSpec.DarkOnly` or `LightOnly`) forces `Theme.dark` instead, and the mode chosen before is restored when a two-mode spec returns.
-- **Overrides.** An application that assigns a token (`Theme.accent = "#ff8a3d"`) replaces that token's binding, so it stays put whatever the spec. A `Binding` on a token overrides it only while the `Binding` is on.
-- **Why a singleton.** Pure QML can't pass a theme down the item tree the way Qt's Material style does through attached properties. The cost is one theme per application. Docking keeps its own per-area `DockStyle`, whose defaults are bindings to the theme's tokens, so the two always match unless the application decides otherwise.
+- **Instances, not bindings per token.** A `ThemeInstance` never changes. Switching the theme or the mode resolves a new (cached) instance, and each control's one `theme` property changes: one notification restyles a control, and no object is created per control.
+- **Scopes.** `ThemeScope` is a `QQuickAttachedPropertyPropagator`: what a scope doesn't set it takes from the scope around it, and the outermost from `Theme`. Controls read `ThemeScope.instance` once, at their root, and pass it to their parts and icons. A popup follows the item it belongs to rather than its window (Qt's propagation would take the window's).
+- **Parts.** The states that apply (rest, hovered, checked, pressed, …) are laid over each other in a fixed order; each sets only what it names. Only a change of state springs; a new theme takes effect at once. The spring is a small `QAbstractAnimation` per part, running only while the part moves.
+- **Quilt's own look** is a `QuiltSpec` (two palettes) and `QuiltLook` (its part styles), both QML in `Quilt/Style`. Its parts are flat boxes with no shadows and no painters, and it draws as Quilt drew before the engine, to within antialiasing (`tools/quiltshot/pixel-check.sh`).
+- **Why C++.** Soft shadows on hundreds of items are out of reach for shader effects or Shapes per item, and pure QML can't propagate a theme down the item tree. The cost: Quilt is built before it is used (one `cmake` command; `run-tests.sh` does it).
 
-**Hosts and painters.** Controls and docking never draw their backgrounds with bare rectangles. They draw through small *host* types: `Face` (the body of a field, button, segment or menu row), `Surface` (a window canvas, a panel, a popup, the title bar), `FocusRing`, `CheckIndicator`, `SwitchIndicator`, `Track`, `Thumb`, `DialFace`, `Spinner`, `TabFace` and `Rule`. Each host draws Quilt's own look itself and exposes its states (`hovered`, `pressed`, `focused`, …) and resolved colours (`fill`, `ink`, `edge`). When the current spec has a painter in the host's slot, `Paint.apply()` creates the painter inside the host (under its text, the host's size, never taking input) and the host stops drawing its own look. With no painters (Quilt's own theme), a control costs no more than a rectangle. The focus ring and the correction flash are also created on first use (`Paint.ring()`, `Paint.flash()`). [Trying themes](try-themes-and-layouts.md#redrawing-a-part-painters) documents the slots and the rules a painter follows.
+**Docking** reads its colours and fonts from the theme of each stack (its current panel's scope, so a `ThemeScope` on a `DockPanel` themes its tab group) and draws its panels, tab strips, tabs, drop preview and split lines as parts. `DockStyle` keeps docking's sizes and timings (gap, margin, tab height, …), whose defaults follow the area's theme.
 
 The other pieces that docking and controls both draw with live in the same module:
 
-- **`Icon`** draws a path from one shared table (`Icons.js`) with a `Shape` and the curve renderer. The glyphs are strokes on a 12-unit grid, so they stay sharp at any scale; a theme sets their stroke width and caps, and may replace any glyph (`Theme.icons`).
+- **`Icon`** draws a path from one shared table (`Icons.js`) with a `Shape` and the curve renderer. The glyphs are strokes on a 12-unit grid, so they stay sharp at any scale; a theme sets their stroke width and caps, and may replace any glyph (`Typography.icons`).
+- **The composite parts** (`TrackPart`, `SwitchPart`, `CheckPart`, `DialPart`, `Spinner`) are small QML files arranging a few Parts: a slider's groove and fill, a switch's track and thumb, a checkbox and its tick, a knob's groove, face and arcs.
 - **`Tip`** is a `Loader` that creates a `ToolTip` only while it is wanted. A tooltip is a popup, and an inspector of 300 rows would otherwise carry 300 of them. "Warm" timing (no delay when another tooltip just closed) is one timestamp on the theme.
-- **`PopupBackground`** is the surface of anything that floats. Its shadow, when `Theme.shadow` is set, is four widening rounded rectangles behind it: no shader effects, and nothing to clip when the popup is a window of its own.
 - **`Rebind`** re-evaluates a property's binding (see below). Checkable `Action`s, `MenuItem`s and buttons use it after every click.
 
 ### The value plumbing: ValueEdit
@@ -361,13 +364,13 @@ Selecting another object of the same kind produces the same signature, so the ro
 
 | Decision | Why | Cost |
 |---|---|---|
-| Pure QML | Drop-in, no build step, run directly with `qml` | Some Qt internals (exact cursor position, native window moves) are out of reach |
+| QML everywhere but the theme engine | Docking and controls stay readable and easy to change | Some Qt internals (exact cursor position, native window moves) are out of reach |
 | Platform DnD for all drags | The only cross-window mechanism on Wayland; one code path | Drag image is a snapshot, not a live item; tear-off vs Esc needs a heuristic |
 | Floating = real OS windows only | One concept; multi-monitor by construction | No in-window floating overlays |
 | Weights, not pixels | Layouts scale with the window; JSON is resolution-independent | Side panels grow with the window unless given a maximum size |
 | Re-parenting panels | Content state always survives | Panels must not manage their own `visible`/geometry |
 | Controls write their own value, then restore the application's binding | A control nobody listens to works like a stock one; a refused or corrected edit shows what the model really holds | Relies on `Binding.RestoreBinding` re-evaluating the restored binding |
 | A duck-typed parameter adapter | Any object (QML, C++, Python) works; nothing to inherit or register | No compile-time check that an object has the right members |
-| One theme singleton | Pure QML can't inherit a theme down the item tree | One theme per application |
-| No shader effects | Cheap; popups that are windows need no transparent margins | The light theme's shadow is an approximation |
+| A C++ theme engine | Batched GPU shadows; a theme propagated down the item tree (ThemeScope) | Quilt must be built (CMake) before `qml` can load it |
+| One batched Box primitive, no shader effects | Hundreds of soft-shadowed parts in a few draw calls; nothing to clip when a popup is a window of its own | Shadows are an analytic approximation of a Gaussian blur, exact for boxes only |
 | Quilt's own expression parser | User text never runs as code | A small language; applications that need more bring their own engine through the adapter |

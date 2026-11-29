@@ -1,158 +1,205 @@
 import QtQuick
 import QtTest
+import QtQuick.Templates as T
 import Quilt.Controls
 
-// Theme follows a ThemeSpec: switching specs, overriding tokens, the mode a
-// one-mode theme forces, and borrowing another theme's feel.
+// The theme engine: Theme follows a ThemeSpec (switching, overrides, the
+// mode a one-mode theme draws, borrowing another theme's feel), instances
+// are shared, ThemeScope themes part of the tree, and a PartStyle lays its
+// states over each other in a fixed order.
 //
 // HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
 //   - The root item is the test's window content.
-//   - Each `Component { id: ... }` is a template for the thing under test;
-//     every test creates a fresh one with make() / createTemporaryObject().
 //   - The `TestCase` runs every function whose name starts with test_, one
 //     after another, once the window is shown (`when: windowShown`). Inside
-//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
-//     verify(), tryCompare() and tryVerify() check the results (the try*
-//     forms wait for something that happens a little later).
+//     them, compare(), verify() and tryCompare() check the results.
 Item {
     id: root
-    width: 200
-    height: 100
+    width: 300
+    height: 200
 
+    // A two-mode theme with its own sizes and motion, drawn with Quilt's look.
     ThemeSpec {
         id: paper
         name: "Paper"
-        accent: dark ? "#ff7a45" : "#c2410c"
-        canvas: dark ? "#201c18" : "#f4efe6"
-        radius: 0
-        controlHeight: 30
-        duration: 300
-        hoverReveal: false
+        light: Colors { surface: "#faf7f0"; canvas: "#f4efe6"; text: "#2b2620"; accent: "#c2410c" }
+        dark: Colors { dark: true; surface: "#2a2622"; canvas: "#201c18"; text: "#efe9dd"; accent: "#ff7a45" }
+        metrics { radius: 0; controlHeight: 30 }
+        motion { duration: 300; hoverReveal: false }
     }
+    // One mode each.
     ThemeSpec {
         id: night
         name: "Night"
-        modes: ThemeSpec.DarkOnly
-        surface: "#000000"
+        dark: Colors { dark: true; surface: "#000000"; text: "#ffffff" }
     }
     ThemeSpec {
         id: day
         name: "Day"
-        modes: ThemeSpec.LightOnly
+        light: Colors { surface: "#ffffff"; text: "#000000" }
+    }
+    // A theme with a look of its own, to test part styles.
+    ThemeSpec {
+        id: styled
+        name: "Styled"
+        light: Colors { surface: "#e6e8ef"; text: "#2f3445"; accent: "#ff5f2e"; accentInk: "#ffffff" }
+        motion { springFrequency: 6; springDamping: 0.5 }
+        look: Component {
+            Look {
+                id: look
+                Material { id: raised; fill: look.palette.surface; raiseA { x: 4; y: 4; blur: 8; color: "#40000000" } }
+                button: PartStyle {
+                    radius: 999
+                    rest { material: raised; ink: look.palette.text }
+                    hovered.fill: "#eeeeee"
+                    checked { fill: look.palette.accent; ink: look.palette.accentInk }
+                    pressed { elevation: -0.6; scale: 0.9 }
+                    checkedPressed.fill: "#ff0000"
+                    disabled.opacity: 0.5
+                }
+                // Starts from the button: only what differs.
+                segment: PartStyle { base: look.button; rest.fill: "#123456" }
+            }
+        }
     }
 
-    Binding { id: brand; target: Theme; property: "accent"; value: "#00aa55"; when: false }
+    Binding { id: brand; target: Theme; property: "overrides"; value: ({ accent: "#00aa55" }); when: false }
 
-    // The tests. `name` prefixes every result line (Name::test_function).
+    Component { id: part; Part { width: 80; height: 24 } }
+
+    // A subtree in the other mode, with a popup inside it.
+    Item {
+        id: scoped
+        ThemeScope.dark: false
+        Item {
+            id: inner
+            readonly property ThemeInstance theme: ThemeScope.instance
+        }
+        T.Popup { id: popup; readonly property ThemeInstance theme: ThemeScope.instance }
+    }
+
     TestCase {
         name: "ThemeSpec"
         when: windowShown
 
-        // Runs after every test function: put shared state (the theme) back.
         function cleanup() {
             brand.when = false;
             Theme.feel = null;
             Theme.spec = Theme.quilt;
             Theme.reduceMotion = false;
             Theme.dark = true;
+            Theme.overrides = ({});
         }
 
         function test_switching_specs() {
-            const accent = String(Theme.accent);
+            const accent = String(Theme.palette.accent);
             Theme.spec = paper;
-            compare(Theme.accent, Qt.color("#ff7a45"));
-            compare(Theme.radius, 0);
-            compare(Theme.controlHeight, 30);
-            compare(Theme.surface, Theme.quilt.surface);    // what Paper leaves alone stays Quilt's
+            compare(Theme.palette.accent, Qt.color("#ff7a45"));
+            compare(Theme.metrics.radius, 0);
+            compare(Theme.metrics.controlHeight, 30);
             Theme.dark = false;
-            compare(Theme.accent, Qt.color("#c2410c"));
-            compare(Theme.canvas, Qt.color("#f4efe6"));
+            compare(Theme.palette.accent, Qt.color("#c2410c"));
+            compare(Theme.palette.canvas, Qt.color("#f4efe6"));
             Theme.spec = Theme.quilt;
-            compare(Theme.dark, false);                     // the chosen mode carries over
+            compare(Theme.instance.dark, false);            // the chosen mode carries over
             Theme.dark = true;
-            compare(String(Theme.accent), accent);
-            compare(Theme.radius, 8);
+            compare(String(Theme.palette.accent), accent);
+            compare(Theme.metrics.radius, 8);
         }
 
-        function test_binding_override_survives_a_switch_and_yields() {
+        function test_a_spec_without_a_look_draws_with_quilts() {
+            Theme.spec = paper;
+            const b = createTemporaryObject(part, root, { kind: Part.Panel });
+            compare(b.style, Theme.look.panel);
+            verify(b.style !== null);
+            compare(b.fill, paper.dark.surface);            // Quilt's panel, in Paper's colours
+        }
+
+        function test_instances_are_shared() {
+            const a = Theme.instance;
+            Theme.dark = false;
+            verify(Theme.instance !== a);
+            Theme.dark = true;
+            compare(Theme.instance, a);                     // cached, not rebuilt
+            compare(inner.theme.palette, Theme.quilt.light);    // no overrides: the spec's own palette
+        }
+
+        function test_overrides_survive_a_switch_and_yield() {
             brand.when = true;
-            compare(Theme.accent, Qt.color("#00aa55"));
+            compare(Theme.palette.accent, Qt.color("#00aa55"));
             Theme.spec = paper;
-            compare(Theme.accent, Qt.color("#00aa55"));
+            compare(Theme.palette.accent, Qt.color("#00aa55"));
+            compare(Theme.palette.surface, paper.dark.surface);  // the rest is still Paper's
             brand.when = false;
-            compare(Theme.accent, Qt.color("#ff7a45"));     // back to the theme's
+            compare(Theme.palette.accent, Qt.color("#ff7a45"));  // back to the theme's
         }
 
-        function test_assigned_token_stays_pinned() {
-            Theme.radius = 3;
-            Theme.spec = paper;
-            compare(Theme.radius, 3);
-            Theme.spec = Theme.quilt;
-            compare(Theme.radius, 3);
-            Theme.radius = Qt.binding(() => Theme.spec.radius);
-            compare(Theme.radius, 8);
-        }
-
-        function test_derived_tokens_follow_the_accent() {
+        function test_derived_roles_follow_the_accent() {
             brand.when = true;
             const a = Qt.color("#00aa55");
-            fuzzyCompare(Theme.selection.r, a.r, 0.01);
-            fuzzyCompare(Theme.selection.g, a.g, 0.01);
-            fuzzyCompare(Theme.selection.a, 0.18, 0.01);
-            fuzzyCompare(Theme.textSelection.a, 0.38, 0.01);
-            compare(Theme.focus, a);
-            compare(Theme.fillInk, Theme.text);
+            const p = Theme.palette;
+            fuzzyCompare(p.selection.r, a.r, 0.01);
+            fuzzyCompare(p.selection.g, a.g, 0.01);
+            fuzzyCompare(p.selection.a, 0.18, 0.01);
+            fuzzyCompare(p.textSelection.a, 0.38, 0.01);
+            compare(p.focus, a);
+            compare(p.accent2, a);
+            compare(p.fillInk, p.text);
         }
 
-        function test_single_mode_themes_snap_and_restore() {
+        function test_single_mode_themes_draw_their_mode() {
             Theme.dark = false;
             Theme.spec = night;
-            compare(Theme.dark, true);
-            compare(night.dark, true);
-            compare(Theme.surface, Qt.color("#000000"));
-            Theme.dark = false;                     // asking for light under a dark-only theme
-            compare(Theme.dark, true);
+            compare(night.modes, ThemeSpec.DarkOnly);
+            compare(Theme.instance.dark, true);
+            compare(Theme.palette.surface, Qt.color("#000000"));
+            compare(Theme.dark, false);                     // the preference is kept
             Theme.spec = day;
-            compare(Theme.dark, false);
+            compare(day.modes, ThemeSpec.LightOnly);
+            compare(Theme.instance.dark, false);
+            Theme.dark = true;
+            compare(Theme.instance.dark, false);
             Theme.spec = Theme.quilt;
-            compare(Theme.dark, false);             // the mode chosen before Night
-            compare(Theme.quilt.dark, false);
-            compare(Theme.text, Qt.color("#1b1d21"));
+            compare(Theme.instance.dark, true);             // the preference returns
+            compare(Theme.quilt.modes, ThemeSpec.Both);
         }
 
-        function test_reduce_motion_zeroes_durations() {
+        function test_reduce_motion_zeroes_durations_and_the_spring() {
+            Theme.spec = styled;
+            compare(Theme.motion.springFrequency, 6);
             Theme.spec = paper;
-            compare(Theme.duration, 300);
+            compare(Theme.motion.duration, 300);
             Theme.reduceMotion = true;
-            compare(Theme.durationFast, 0);
-            compare(Theme.duration, 0);
-            compare(Theme.durationLayout, 0);
+            compare(Theme.motion.durationFast, 0);
+            compare(Theme.motion.duration, 0);
+            compare(Theme.motion.durationLayout, 0);
+            compare(styled.motion.springFrequency, 0);
             Theme.reduceMotion = false;
-            compare(Theme.duration, 300);
+            compare(Theme.motion.duration, 300);
         }
 
-        function test_feel_affects_only_feel_tokens() {
+        function test_feel_takes_metrics_and_motion_only() {
             Theme.spec = paper;
             Theme.feel = Theme.quilt;
-            compare(Theme.accent, Qt.color("#ff7a45"));     // the look is Paper's
-            compare(Theme.radius, 0);
-            compare(Theme.controlHeight, 24);               // the feel is Quilt's
-            compare(Theme.duration, 120);
-            compare(Theme.hoverReveal, true);
+            compare(Theme.palette.accent, Qt.color("#ff7a45"));     // the look is Paper's
+            compare(Theme.metrics.controlHeight, 24);               // the feel is Quilt's
+            compare(Theme.motion.duration, 120);
+            compare(Theme.motion.hoverReveal, true);
             Theme.feel = null;
-            compare(Theme.controlHeight, 30);
-            compare(Theme.hoverReveal, false);
+            compare(Theme.metrics.controlHeight, 30);
+            compare(Theme.motion.hoverReveal, false);
         }
 
         function test_a_destroyed_spec_leaves_quilts_own() {
-            const s = createTemporaryQmlObject('import Quilt.Style; ThemeSpec { accent: "#123456"; controlHeight: 40 }', root);
+            const s = createTemporaryQmlObject('import Quilt.Style; ThemeSpec { light: Colors { accent: "#123456" } metrics.controlHeight: 40 }', root);
             Theme.spec = s;
-            compare(Theme.accent, Qt.color("#123456"));
+            compare(Theme.palette.accent, Qt.color("#123456"));
+            compare(Theme.metrics.controlHeight, 40);
             Theme.feel = s;
             s.destroy();
             tryCompare(Theme, "spec", Theme.quilt);
-            compare(Theme.accent, Theme.quilt.accent);
-            compare(Theme.controlHeight, 24);
+            compare(Theme.palette.accent, Theme.quilt.dark.accent);
+            compare(Theme.metrics.controlHeight, 24);
         }
 
         function test_grammar_is_never_themed() {
@@ -160,6 +207,84 @@ Item {
             compare(Theme.dragThreshold, 3);
             compare(Theme.coarseFactor, 10);
             compare(Theme.fineFactor, 0.1);
+        }
+
+        // ---- ThemeScope
+
+        function test_a_scope_themes_its_subtree() {
+            compare(Theme.instance.dark, true);
+            compare(inner.theme.dark, false);
+            compare(inner.theme.palette.surface, Theme.quilt.light.surface);
+            compare(popup.theme.dark, false);               // popups inside follow it
+            Theme.spec = paper;
+            compare(inner.theme.spec, paper);               // what it doesn't set, it inherits
+            compare(inner.theme.palette.surface, paper.light.surface);
+        }
+
+        function test_scoped_overrides_merge_over_the_applications() {
+            Theme.overrides = ({ accent: "#00aa55" });
+            scoped.ThemeScope.overrides = ({ surface: "#111111" });
+            compare(inner.theme.palette.accent, Qt.color("#00aa55"));
+            compare(inner.theme.palette.surface, Qt.color("#111111"));
+            compare(Theme.palette.surface, Theme.quilt.dark.surface);
+            scoped.ThemeScope.overrides = ({});
+            compare(inner.theme.palette.surface, Theme.quilt.light.surface);
+        }
+
+        // ---- PartStyle and Part
+
+        function test_states_are_laid_over_each_other_in_order() {
+            Theme.spec = styled;
+            Theme.dark = false;
+            const b = createTemporaryObject(part, root, { kind: Part.Button });
+            const raised = b.material;
+            verify(raised !== null);
+            compare(b.fill, Qt.color("#e6e8ef"));           // rest: the material's fill
+            b.hovered = true;
+            compare(b.fill, Qt.color("#eeeeee"));
+            compare(b.material, raised);                    // a state sets only what it names
+            b.checked = true;
+            compare(b.fill, Qt.color("#ff5f2e"));           // checked lies over hovered
+            compare(b.ink, Qt.color("#ffffff"));
+            b.pressed = true;
+            compare(b.fill, Qt.color("#ff0000"));           // checkedPressed over checked
+            compare(b.effectiveRadius, 12);                 // radius 999: a pill
+        }
+
+        function test_unstyled_parts_borrow_or_draw_nothing() {
+            Theme.spec = styled;
+            const tool = createTemporaryObject(part, root, { kind: Part.ToolButton });
+            compare(tool.style, Theme.look.button);         // a tool button falls back to the button
+            const seg = createTemporaryObject(part, root, { kind: Part.Segment });
+            compare(seg.fill, Qt.color("#123456"));         // its own, over its base
+            compare(seg.effectiveRadius, 12);               // the base's radius
+            const panel = createTemporaryObject(part, root, { kind: Part.Panel });
+            compare(panel.style, null);                     // nothing to fall back to
+            compare(panel.fill, Qt.color("transparent"));
+        }
+
+        function test_the_press_springs_unless_motion_is_reduced() {
+            Theme.spec = styled;
+            Theme.dark = false;
+            const b = createTemporaryObject(part, root, { kind: Part.Button });
+            compare(b.elevation, 1);
+            b.pressed = true;
+            verify(b.elevation > -0.6);                     // on its way, not there yet
+            tryVerify(() => Math.abs(b.elevation + 0.6) < 0.01, 2000);
+            tryVerify(() => Math.abs(b.squish - 0.9) < 0.001, 2000);
+            b.pressed = false;
+            Theme.reduceMotion = true;
+            b.pressed = true;
+            compare(b.elevation, -0.6);                     // no spring: at once
+            compare(b.squish, 0.9);
+        }
+
+        function test_disabled_parts_take_the_disabled_state() {
+            Theme.spec = styled;
+            const b = createTemporaryObject(part, root, { kind: Part.Button });
+            b.enabled = false;
+            compare(b.style.disabled.opacity, 0.5);
+            b.enabled = true;
         }
     }
 }

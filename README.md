@@ -9,7 +9,7 @@ Quilt never owns your data. Controls show what your application holds and hand e
 
 ![The sandbox example](docs/img/sandbox.png)
 
-Quilt is pure QML: copy one folder and import what you need.
+Quilt is QML with a small C++ theme engine: add one folder to your CMake build (or build it once and load it from an import path) and import what you need.
 
 ```qml
 import QtQuick
@@ -73,20 +73,22 @@ Each layer works without the others: docking with your own controls, or the cont
 - **A property grid** with one value column, a resizable label column, collapsible sections that remember their state, a row menu (reset, copy, paste, link), filtering, and narrow-panel restacking.
 - **A generated inspector.** Give it a list of parameter objects (QML, C++, a `ListModel` or an item model) and it builds the rows, reusing them when the selection changes.
 - **The set:** `NumberField` (also the inspector's slider and stepper), `TextField`, `TextArea`, `CheckBox`, `Switch`, `SegmentedButton`, `ComboBox`, `Slider`, `VectorField`, `ColorField` with a picker, `Knob`, `DateField`, `Button`, `IconButton`, `Menu`, `ToolTip`, `ScrollBar`, `ProgressBar`, `BusyIndicator`.
-- **Dark and light themes**, high-contrast outlines, no-motion mode, keyboard operation, and accessible names and states.
+- **Themes that go all the way.** A theme is data: palettes for light and dark, type, sizes, motion, and a look that says how every part is drawn, depth included (soft shadows, extruded and pressed-in parts, a press that springs). Quilt's own quiet look is built in; the bundled themes (`themes/`, such as Soft, a neumorphic smart-home look) are a submodule; `ThemeScope` themes one panel or popup differently. Drawn by one GPU primitive that batches. See [docs/theming.md](docs/theming.md).
+- High-contrast outlines, no-motion mode, keyboard operation, and accessible names and states.
 
 ![The gallery example: every control, in every state](docs/img/gallery-dark.png)
 
 ## Try it
 
-You need Qt 6.8 or newer (developed against 6.12). From the repository root:
+You need Qt 6.8 or newer (developed against 6.12) with Qt Shader Tools, CMake and a C++17 compiler: the theme engine is C++. From the repository root:
 
 ```sh
-qml6 -I . examples/minimal.qml      # four panels and a small inspector
-qml6 -I . examples/gallery.qml      # every control, in every state
-qml6 -I . examples/sandbox.qml      # a small editor: docking, linked values, multi-selection, undo
-qml6 -I . examples/try-theme.qml    # the gallery under a theme you edit
-./run-tests.sh                      # lint + the headless test suite
+cmake -S . -B build/quilt -G Ninja && cmake --build build/quilt   # the modules, into build/quilt/qml
+qml6 -I build/quilt/qml examples/minimal.qml      # four panels and a small inspector
+qml6 -I build/quilt/qml examples/gallery.qml      # every control, in every state (View › Theme)
+qml6 -I build/quilt/qml examples/sandbox.qml      # a small editor: docking, linked values, multi-selection, undo
+qml6 -I build/quilt/qml examples/try-theme.qml    # the gallery under a theme you edit
+./run-tests.sh                                    # build, lint, and the headless test suite
 ```
 
 The `qml` runtime may be called `qml6` or `qml`, or it may only exist in Qt's bin directory (`qmake6 -query QT_INSTALL_BINS`). [docs/testing.md](docs/testing.md) covers this. `examples/cpp-host/` is a CMake + C++ application that compiles Quilt in and edits a C++ object.
@@ -100,7 +102,8 @@ The `qml` runtime may be called `qml6` or `qml`, or it may only exist in Qt's bi
 | [Getting started](docs/getting-started.md) | A line-by-line walk through `examples/minimal.qml`: your first window, panels and inspector |
 | [Docking guide](docs/integration.md) | Adding Quilt to your app; panels, layouts, restrictions, persistence, pop-out windows, styling; docking API reference |
 | [Controls guide](docs/controls-guide.md) | Controls, the property grid, undo, parameter states and objects, the generated inspector, `Quilt.Params`, the title bar, theming; controls API reference |
-| [Trying themes and layouts](docs/try-themes-and-layouts.md) | What to run, click and edit to see Quilt in another look or another panel layout; writing a theme and its painters |
+| [Trying themes and layouts](docs/try-themes-and-layouts.md) | What to run, click and edit to see Quilt in another look or another panel layout |
+| [Theming](docs/theming.md) | How themes are made: palettes, materials and depth, part styles, scopes, shipping themes in `themes/` |
 | [QML primer](docs/qml-primer.md) | Every piece of QML and JavaScript syntax the code uses, explained with examples from Quilt |
 | [Glossary](docs/glossary.md) | Quilt's vocabulary (stack, handle, weight, transaction, driven, painter, …) in plain words |
 | [Code tour](docs/code-tour.md) | A map of every source file, and gestures followed through the code step by step |

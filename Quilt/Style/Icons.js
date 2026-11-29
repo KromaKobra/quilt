@@ -1,6 +1,6 @@
 .pragma library
 
-// Icons.js: Quilt's glyph table, a shared library (see Paint.js for what
+// Icons.js: Quilt's glyph table, a shared library (see qml-primer.md for what
 // `.pragma library` means) used by Icon.qml.
 //
 // Quilt's glyphs: SVG path data on a 12 x 12 grid, drawn as 1.3 px strokes
@@ -76,7 +76,7 @@ const paths = {
 const dotted = { "more": true, "grip": true };
 
 // Returns the path for `name`, or "" for an unknown name. `overrides` is a
-// theme's own name → path table (Theme.icons) and wins over Quilt's.
+// theme's own name → path table (Typography.icons) and wins over Quilt's.
 function path(name, overrides) {
     // `hasOwnProperty.call(obj, name)` asks "does obj itself have this key?". A
     // plain `obj[name]` would also find built-in names such as "toString".

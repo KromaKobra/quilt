@@ -14,6 +14,9 @@ import Quilt.Style
 T.Control {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     // `property alias x: area.x` exposes a property of the inner text area as
     // if it were this control's own.
     property alias text: area.text
@@ -79,19 +82,20 @@ T.Control {
     // Height: as many lines as the text has, kept between min and max lines.
     implicitHeight: Math.min(maximumLines, Math.max(minimumLines, area.lineCount)) * metrics.lineSpacing
                     + topPadding + bottomPadding
-    padding: Theme.controlPadding
+    padding: control.theme.metrics.controlPadding
     topPadding: 5
     bottomPadding: 5
     opacity: enabled ? 1 : 0.4
 
     Accessible.ignored: true                // the text item inside speaks for it
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
 
     FontMetrics { id: metrics; font: control.font }
 
     background: FieldFrame {
+        theme: control.theme
         hovered: hover.hovered
         focused: area.activeFocus
         invalid: edit.invalid
@@ -119,17 +123,17 @@ T.Control {
             padding: 0
             wrapMode: TextEdit.Wrap
             selectByMouse: true
-            cursorDelegate: Theme._ownCaret ? caret : null
+            cursorDelegate: (control.theme.motion.caretStyle !== ThemeSpec.Line) ? caret : null
             Accessible.name: control.Accessible.name
             Accessible.description: edit.stateText
-            color: !control.enabled ? Theme.textTertiary
+            color: !control.enabled ? control.theme.palette.textTertiary
                  : edit.mixed && !activeFocus ? "transparent"
-                 : edit.driven ? Theme.driven : Theme.text
-            selectionColor: Theme.textSelection
-            selectedTextColor: Theme.text
-            placeholderTextColor: Theme.textTertiary
+                 : edit.driven ? control.theme.palette.driven : control.theme.palette.text
+            selectionColor: control.theme.palette.textSelection
+            selectedTextColor: control.theme.palette.text
+            placeholderTextColor: control.theme.palette.textTertiary
             font: control.font
-            renderType: Theme.textRenderType
+            renderType: control.theme.type.textRenderType
 
             onActiveFocusChanged: {
                 if (activeFocus) {
@@ -175,14 +179,14 @@ T.Control {
                 wrapMode: Text.Wrap
                 color: area.placeholderTextColor
                 font: area.font
-                renderType: Theme.textRenderType
+                renderType: control.theme.type.textRenderType
             }
             Text {
                 visible: edit.mixed && !area.activeFocus
                 text: qsTr("Mixed")
-                color: Theme.textSecondary
+                color: control.theme.palette.textSecondary
                 font: area.font
-                renderType: Theme.textRenderType
+                renderType: control.theme.type.textRenderType
             }
         }
     }

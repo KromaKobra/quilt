@@ -22,6 +22,9 @@ import "ColorUtil.js" as ColorUtil
 T.Popup {
     id: picker
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property bool alpha: true               // show and edit opacity
     property var swatches: []               // the app's palette, shown at the bottom
     property color original: "black"        // the colour the picker opened with
@@ -94,10 +97,10 @@ T.Popup {
     implicitWidth: 216 + leftPadding + rightPadding
     implicitHeight: contentHeight + topPadding + bottomPadding
 
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.durationFast } }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.durationFast } }
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: picker.theme.motion.durationFast } }
+    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: picker.theme.motion.durationFast } }
 
-    background: PopupBackground { }
+    background: Part { kind: Part.Popup; theme: picker.theme }
 
     // A checkerboard, shown behind see-through colours (an 8 x 8 PNG embedded
     // as text and tiled).
@@ -175,7 +178,7 @@ T.Popup {
 
             Rectangle {
                 anchors.fill: parent
-                radius: Theme.controlRadius
+                radius: picker.theme.metrics.controlRadius
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: "white" }
@@ -184,7 +187,7 @@ T.Popup {
             }
             Rectangle {
                 anchors.fill: parent
-                radius: Theme.controlRadius
+                radius: picker.theme.metrics.controlRadius
                 gradient: Gradient {
                     GradientStop { position: 0; color: "transparent" }
                     GradientStop { position: 1; color: "black" }
@@ -293,13 +296,13 @@ T.Popup {
             // Before | now. Click "before" to go back to it.
             Item {
                 width: 48
-                height: Theme.controlHeight
+                height: picker.theme.metrics.controlHeight
                 Checker { anchors.fill: parent; anchors.margins: 1 }
                 Rectangle {
                     width: parent.width / 2
                     height: parent.height
-                    topLeftRadius: Theme.controlRadius
-                    bottomLeftRadius: Theme.controlRadius
+                    topLeftRadius: picker.theme.metrics.controlRadius
+                    bottomLeftRadius: picker.theme.metrics.controlRadius
                     color: picker.original
                     TapHandler { onTapped: picker._take(picker.original) }
                     HoverHandler { id: beforeHover }
@@ -309,8 +312,8 @@ T.Popup {
                     x: parent.width / 2
                     width: parent.width / 2
                     height: parent.height
-                    topRightRadius: Theme.controlRadius
-                    bottomRightRadius: Theme.controlRadius
+                    topRightRadius: picker.theme.metrics.controlRadius
+                    bottomRightRadius: picker.theme.metrics.controlRadius
                     color: picker.color
                 }
             }
@@ -407,10 +410,10 @@ T.Popup {
                     required property var modelData
                     width: 16
                     height: 16
-                    radius: Theme.innerRadius
+                    radius: picker.theme.metrics.innerRadius
                     color: modelData
                     border.width: swatchHover.hovered ? 1 : 0
-                    border.color: Theme.text
+                    border.color: picker.theme.palette.text
                     HoverHandler { id: swatchHover }
                     TapHandler { onTapped: picker._take(swatch.color) }
                 }

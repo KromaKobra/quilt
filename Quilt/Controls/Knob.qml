@@ -12,11 +12,14 @@ import Quilt.Style
 // Drag up for more and down for less (Shift x10, Ctrl x0.1, Esc cancels).
 // Click to type a value. The caption shows the value while you hover or drag.
 //
-// Built on the plain T.Control. The dial is drawn by DialFace (Quilt.Style);
+// Built on the plain T.Control. The dial is drawn by DialPart (Quilt.Style);
 // a MouseArea turns vertical drags into value changes; clicking shows a
 // NumberField over the dial for typing (the Loader near the bottom).
 T.Control {
     id: control
+
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
 
     property real value: 0
     property real from: 0
@@ -29,7 +32,7 @@ T.Control {
     property string text                    // the caption beneath
     property bool bipolar: false            // draw the arc from the middle of the range (pan)
     property bool valueVisible: false       // always show the value instead of the caption
-    property real size: 32                  // diameter of the dial
+    property real size: control.theme.metrics.knobSize   // diameter of the dial
     property bool live: true                // false: one `edited` at the end of a drag
 
     // Parameter state: the same members on every value control (see
@@ -135,8 +138,8 @@ T.Control {
     Accessible.onIncreaseAction: increase()
     Accessible.onDecreaseAction: decrease()
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSizeSmall
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSizeSmall
 
     // Arrow keys step; Esc cancels a drag; Enter or F2 types a value.
     Keys.onPressed: event => {
@@ -155,10 +158,11 @@ T.Control {
     }
 
     contentItem: Item {
-        // The dial (see Quilt/Style/DialFace.qml). A bipolar knob (pan) draws its
+        // The dial (see Quilt/Style/DialPart.qml). A bipolar knob (pan) draws its
         // arc from the middle.
-        DialFace {
+        DialPart {
             id: dial
+            theme: control.theme
             anchors.horizontalCenter: parent.horizontalCenter
             y: 3
             width: control.size
@@ -183,10 +187,10 @@ T.Control {
                                             || mouse.containsMouse || control._dragging || control.activeFocus
             text: numeric ? control.displayText : control.text
             elide: Text.ElideRight
-            color: numeric && edit.driven ? Theme.driven : numeric ? Theme.text : Theme.textSecondary
-            font.family: numeric ? Theme.fontFamilyValue : control.font.family
+            color: numeric && edit.driven ? control.theme.palette.driven : numeric ? control.theme.palette.text : control.theme.palette.textSecondary
+            font.family: numeric ? control.theme.type.fontFamilyValue : control.font.family
             font.pixelSize: control.font.pixelSize
-            renderType: Theme.textRenderType
+            renderType: control.theme.type.textRenderType
         }
     }
 
@@ -263,7 +267,7 @@ T.Control {
     Loader {
         active: control._typing
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Math.round(3 + (control.size - Theme.controlHeight) / 2)
+        y: Math.round(3 + (control.size - control.theme.metrics.controlHeight) / 2)
         sourceComponent: NumberField {
             width: 64
             value: control.value

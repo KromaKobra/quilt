@@ -1,118 +1,78 @@
 # Trying themes and layouts
 
-A hands-on guide: what to run, what to click, and what to edit to see Quilt in another look or another arrangement of panels. For the APIs behind it, see [controls-guide.md §11](controls-guide.md#11-theming) (the Theme tokens) and [integration.md](integration.md) (docking). For tests and screenshots, see [testing.md](testing.md).
+A hands-on guide: what to run, what to click, and what to edit to see Quilt in another look or another arrangement of panels. For how theming works, see [theming.md](theming.md); for docking's API, [integration.md](integration.md). For tests and screenshots, see [testing.md](testing.md).
 
-> **Words used here:** a *token* is one named design value on `Theme` (a colour, a size); a *theme spec* is a whole theme as data; a *painter* redraws one kind of part. The [glossary](glossary.md#theme-and-drawing) has the rest.
+> **Words used here:** a *theme* (a `ThemeSpec`) is a whole look as data; a *palette* is the colours of one mode; a *part* is one themed surface of a control (a button's face, a panel); a *material* is what a part is made of, shadows included. The [glossary](glossary.md#theme-and-drawing) has the rest.
 
-Everything here runs from the repository root. `-I .` puts the `Quilt/` folder on the import path:
+Quilt's theme engine is C++, so build Quilt once; then everything runs from the repository root with the built modules on the import path:
 
 ```sh
-qml6 -I . examples/gallery.qml       # every control in every state, no docking
-qml6 -I . examples/sandbox.qml       # a small editor: docked panels to rearrange
-qml6 -I . examples/try-theme.qml     # the gallery under a theme you edit
+cmake -S . -B build/quilt -G Ninja && cmake --build build/quilt    # (./run-tests.sh does this too)
+qml6 -I build/quilt/qml examples/gallery.qml       # every control in every state, no docking
+qml6 -I build/quilt/qml examples/sandbox.qml       # a small editor: docked panels to rearrange
+qml6 -I build/quilt/qml examples/try-theme.qml     # the gallery under a theme you edit
+qml6 -I build/quilt/qml examples/box-lab.qml       # tune a material: shadows, elevation, the press spring
 ```
+
+Editing QML in `Quilt/` or `themes/` needs a rebuild (`cmake --build build/quilt`) to show; the examples themselves load from the source folder.
 
 ## Themes
 
-### What there is today
+### What there is
 
-Quilt has one look of its own, in a dark and a light version. The twelve themes planned for the optional `Quilt.Themes` module (Swiss, Brutalism, CRT Terminal, Liquid Glass and the rest) are **not built yet**. Today you can try Quilt's own look in its variations, and any theme you write yourself. Everything a theme needs is already in place: the `ThemeSpec` type, painters, and borrowing feel from another theme. When the bundled themes land, they will appear in a **View › Theme** menu in the gallery and the sandbox, and in a theme lab, `examples/themes.qml`.
+| Theme | Where | Modes |
+|---|---|---|
+| Quilt | `Quilt/Style/QuiltSpec.qml`, `QuiltLook.qml`; always there (`Theme.quilt`) | Dark and light |
+| Soft | `themes/Soft` (the `Quilt.Themes` submodule), when it is built | Light and dark |
 
-### Quilt's own look, in the examples
+The examples list every installed theme in **View › Theme** (`Theme.available`).
+
+### In the examples
 
 | Where | Menu item | What it shows |
 |---|---|---|
-| Gallery | View › Dark theme | Dark and light |
-| Gallery | View › High contrast | An outline round every control (`Theme.controlBorder`) |
-| Gallery | View › No motion | Every duration at 0 (`Theme.reduceMotion`) |
-| Sandbox | View › Dark Theme | Dark and light, with docking |
-| Sandbox | View › Seamless Panels | The same tokens with other values: 1 px gaps, no corner radius |
+| Gallery, sandbox | View › Theme | Every installed theme |
+| Gallery, sandbox | View › Dark theme | The theme's other mode |
+| Gallery | View › High contrast | An outline round every control: the palette's `controlBorder`, as an override (`Theme.overrides`) |
+| Gallery | View › No motion | Every duration 0, no spring (`Theme.reduceMotion`) |
+| Sandbox | View › Inspector in Other Mode | One panel, tab group included, in the other mode: `ThemeScope.dark` on that DockPanel |
+| Sandbox | View › Seamless Panels | 1 px gaps, no corners: `style.gap`, `style.radius` and a scoped `canvas` override on the dock area |
 | Sandbox | View › Always Show Panel Buttons | Pop-out, maximize and close stay visible instead of appearing on hover |
+
+Under Soft, press and hold a button, a segment or a switch: the part springs into the surface and bounces back when let go.
 
 The gallery's States section, at the bottom left, shows what every theme must keep readable: driven (violet, with ƒ), mixed, invalid and read-only.
 
 ### Your own theme: `examples/try-theme.qml`
 
-This file sets up a theme called "Paper" and opens the gallery under it. Paper is warm and light-only, with square corners, and its fields are a single underline instead of a box. Edit the `ThemeSpec` and run the file again:
+This file sets up a theme called "Paper" and opens the gallery under it. Paper is warm and light-only, with square corners and slower motion, and its fields are a single underline instead of a box. Edit it and run it again:
 
 ```sh
-qml6 -I . examples/try-theme.qml
+qml6 -I build/quilt/qml examples/try-theme.qml
 ```
 
-A `ThemeSpec` starts out as Quilt's own look, so you set only what you change. Its properties, by group:
+What's in it, top to bottom:
 
-| Group | Properties | Notes |
-|---|---|---|
-| About | `name`, `description`, `question`, `modes` | `modes`: `ThemeSpec.Both`, `DarkOnly` or `LightOnly`. A one-mode theme forces `Theme.dark`. Switch back to a two-mode theme and the mode chosen before returns |
-| Surfaces | `canvas`, `surface`, `raised`, `control`, `controlHover`, `controlFill`, `border`, `controlBorder`, `panelOutline`, `shadow`, `well` | From furthest to nearest. [visual-design.md](visual-design.md) explains each role |
-| Text | `text`, `textSecondary`, `textTertiary` | |
-| Meaning | `accent`, `accentInk`, `driven`, `error`, `warning`, `danger`, `dangerInk` | |
-| Derived | `selection`, `textSelection`, `rowHover`, `focus`, `fillInk` | Leave them unset to have them computed from the accent and text |
-| Type | `fontFamily`, `fontFamilyTitle`, `fontFamilyValue`, `fontSize`, `fontSizeSmall`, `fontSizeTitle`, `fontWeight`, `fontWeightStrong`, `titleCapitalization`, `titleLetterSpacing`, `textRenderType` | Title fonts are used for section titles, tabs and the window title; value fonts for numbers, dates and colours |
-| Shape | `radius`, `controlRadius`, `innerRadius`, `focusWidth`, `focusOffset`, `controlBorderWidth`, `outlineWidth` | |
-| Icons | `iconStrokeWidth`, `iconCap`, `icons` | `icons` maps a glyph name to your own SVG path on the 12-unit grid |
-| Feel | `durationFast`, `duration`, `durationLayout`, `easing`, the sizes (`controlHeight`, `rowHeight`, `tabHeight`, `gap`, …), `hoverReveal`, `pressTravel`, `caretStyle` | `caretStyle`: `ThemeSpec.Line`, `Bar`, `Block` or `Underline`. `pressTravel` sinks a pressed button by that many pixels |
+- **`light: Colors { … }`**: the palette. Paper gives no `dark`, so it is light-only.
+- **`metrics { … }` and `motion { … }`**: corner radii and timing.
+- **`look: Component { QuiltLook { … } }`**: Quilt's own part styles, with `field` and `fieldLevel` replaced. The field draws nothing itself and has a *painter* for its underline.
 
-Colours may depend on `dark`, which Quilt sets on the spec:
+[theming.md](theming.md) lists every palette role, metric, part and state. The quickest experiments:
 
 ```qml
-accent: dark ? "#ff7a45" : "#c2410c"
+light: Colors { surface: "#faf7f0"; accent: "#c2410c"; /* … */ }    // colours: leave out `look` to keep Quilt's
+metrics { radius: 0; controlHeight: 30 }                             // shape and size
+motion { springFrequency: 5; springDamping: 0.4 }                    // a press that bounces
+button: PartStyle { radius: 999; pressed.scale: 0.95 }               // in the look: pill buttons that squeeze
 ```
-
-What a theme can't change is how the controls work. Dragging, typing, stepping, Esc to cancel, Shift ×10 and Ctrl ×0.1 behave the same under every look.
-
-### Redrawing a part: painters
-
-Tokens change colours and sizes. To draw a part differently, give the spec a **painter** for it. A painter is a Component that Quilt creates inside that part, under its text and icons, at the part's size. The example's fields are drawn by one:
-
-```qml
-skins.field: Component {
-    Item {
-        id: underline
-        readonly property Face host: parent as Face     // the part being drawn
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-            height: underline.host && underline.host.focused ? 2 : 1
-            color: underline.host && underline.host.focused ? Theme.accent : Theme.textTertiary
-        }
-    }
-}
-```
-
-| Slot | Part | The painter's parent is a | Useful properties of the parent |
-|---|---|---|---|
-| `field` | Number, text, dropdown, date and colour fields | `Face` | `hovered`, `focused`, `invalid`, `flat`, `driven`, `leveled`, `level`, `levelActive`, `fill` |
-| `button` | Buttons, icon buttons, menu titles, window buttons, steppers, a segmented button's groove | `Face` | `role` (`Face.Button`, `Primary`, `Tool`, `Step`, `Track`), `hovered`, `pressed`, `checked`, `danger`, `fill`, `ink()` |
-| `segment` | The selected part of a segmented button | `Face` | `checked`, `focused`, `driven`, `fill` |
-| `item` | Highlighted rows in menus and lists; calendar days | `Face` | `hovered`, `checked`, `marked` (today), `fill`, `ink()` |
-| `check` | A checkbox's box | `CheckIndicator` | `on`, `mixed`, `driven`, `hovered`, `pressed`, `fill`, `ink` |
-| `toggle` | A switch | `SwitchIndicator` | `on`, `thumb` (0..1, already eased), `driven`, `hovered`, `fill`, `ink` |
-| `track` | A slider's groove, a progress bar | `Track` | `horizontal`, `position`, `fillLength`, `indeterminate`, `mixed`, `driven`, `ink` |
-| `thumb` | A slider's handle, a scroll bar's thumb | `Thumb` | `scroll`, `hovered`, `pressed`, `focused`, `fill` |
-| `dial` | A knob's face | `DialFace` | `position`, `origin`, `angle`, `originAngle`, `r`, `mixed`, `driven`, `ink`, `pointer` |
-| `spinner` | A busy indicator | `Spinner` | `running`, `color` (the painter animates itself) |
-| `tab` | The mark of a tab in a panel's tab strip | `TabFace` | `current`, `active`, `hovered`, `inset`, `ink` |
-| `focusRing` | The focus ring, around any control | `FocusRing` | `invalid`, `radius` |
-| `rule` | Separators and dividers | `Rule` | `vertical`, `ink` |
-| `canvas`, `panel`, `popup`, `toolTip`, `bar`, `overlay` | The window background, a docked panel, a popup, a tooltip, the title bar, a layer over the whole window | `Surface` | `fill`, `edge`, `radius`, `header` and `headerFill` (a panel's tab strip), `active` |
-
-Rules a painter keeps, so that themes stay comparable:
-
-- **Read; never write.** Read the parent's states and colours, and `Theme`. Draw with its `fill` and `ink` rather than your own colours where you can, so an application's overrides still apply.
-- **The part keeps its size.** The painter is sized for you. Don't resize the parent or take input: painters are created with `enabled: false`.
-- **Draw everything the part drew.** A `field` painter replaces Quilt's fill, so it draws the level of a ranged number itself (`leveled`, `level`). The example does this.
-- **Stay close.** Draw no further than `Theme.paintOverflow` (12 px) outside the part, for shadows and glows.
-- **Move only with the theme.** Animate with `Theme.duration*` and `Theme.easing`; with motion reduced they are 0. Nothing animates at rest, except a spinner, an indeterminate bar and the caret.
-
-A painter is created only when its theme is applied, so Quilt's own look costs nothing extra.
 
 ### A look with another feel
 
-`Theme.feel` takes motion, sizes and behaviour from a second spec, while colours and painters stay with `Theme.spec`. This lets you tell whether a reaction comes from how a theme looks or from how it moves:
+`Theme.feel` takes metrics and motion from a second spec, while the colours and look stay with `Theme.spec`. This lets you tell whether a reaction comes from how a theme looks or from how it moves:
 
 ```qml
 Component.onCompleted: {
-    Theme.spec = paper;         // Paper's colours and painters…
+    Theme.spec = paper;         // Paper's colours and look…
     Theme.feel = Theme.quilt;   // …with Quilt's own sizes, motion and hover behaviour
 }
 ```
@@ -121,23 +81,22 @@ Set `Theme.feel = null` to go back to the look's own feel.
 
 ### Small changes without a theme
 
-For a quick experiment you don't need a spec. Any token can be set on `Theme` directly, and it stays set when the theme changes:
+For a quick experiment you don't need a spec. `Theme.overrides` replaces palette roles over whatever theme is applied, and survives a change of theme:
 
 ```qml
 Component.onCompleted: {
-    Theme.accent = "#ff8a3d";
-    Theme.radius = 0;
+    Theme.overrides = ({ accent: "#ff8a3d" });
     Theme.reduceMotion = true;
 }
 ```
 
-A `Binding { target: Theme; property: "accent"; … }` overrides a token only while it is on, and hands it back to the theme afterwards.
+A `Binding { target: Theme; property: "overrides"; … }` applies them only while it is on. `ThemeScope.overrides` does the same for part of the window.
 
 ## Layouts
 
 ### The sandbox
 
-`qml6 -I . examples/sandbox.qml` starts with this arrangement:
+`qml6 -I build/quilt/qml examples/sandbox.qml` starts with this arrangement:
 
 ```
 ┌───────┬──────────────┬─────────────────────┬────────────────────┐

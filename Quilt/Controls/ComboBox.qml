@@ -30,6 +30,9 @@ import Quilt.Style
 T.ComboBox {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     // The value of the selected option: its valueRole, or its text when
     // the model has no values. Leave it unset to work with currentIndex.
     property var value
@@ -227,9 +230,9 @@ T.ComboBox {
     }
 
     implicitWidth: 120
-    implicitHeight: Theme.controlHeight
-    leftPadding: Theme.controlPadding
-    rightPadding: Theme.controlPadding + 14
+    implicitHeight: control.theme.metrics.controlHeight
+    leftPadding: control.theme.metrics.controlPadding
+    rightPadding: control.theme.metrics.controlPadding + 14
     topPadding: 0
     bottomPadding: 0
     hoverEnabled: true
@@ -240,8 +243,8 @@ T.ComboBox {
 
     Accessible.description: [edit.mixed ? "" : displayText, edit.stateText].filter(t => t !== "").join(", ")
 
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
 
     FontMetrics { id: metrics; font: control.font }
 
@@ -260,12 +263,12 @@ T.ComboBox {
             objectName: "shownText"
             anchors { left: shownMark.right; right: parent.right; verticalCenter: parent.verticalCenter }
             text: edit.mixed ? qsTr("Mixed") : control.displayText
-            color: !control.enabled ? Theme.textTertiary
-                 : edit.mixed ? Theme.textSecondary
-                 : edit.driven ? Theme.driven
-                 : edit.invalid ? Theme.textTertiary : Theme.text
+            color: !control.enabled ? control.theme.palette.textTertiary
+                 : edit.mixed ? control.theme.palette.textSecondary
+                 : edit.driven ? control.theme.palette.driven
+                 : edit.invalid ? control.theme.palette.textTertiary : control.theme.palette.text
             font: control.font
-            renderType: Theme.textRenderType
+            renderType: control.theme.type.textRenderType
             elide: Text.ElideRight
         }
     }
@@ -280,33 +283,36 @@ T.ComboBox {
         width: iconName !== "" || chip ? 18 : 0
         height: 12
         Icon {
+            theme: control.theme
             visible: mark.iconName !== ""
             name: mark.iconName
-            color: mark.enabled ? Theme.textSecondary : Theme.textTertiary
+            color: mark.enabled ? control.theme.palette.textSecondary : control.theme.palette.textTertiary
         }
         Rectangle {
             visible: mark.chip && mark.iconName === ""
             y: 1
             width: 10
             height: 10
-            radius: Theme.innerRadius
+            radius: control.theme.metrics.innerRadius
             color: mark.chip ? mark.raw.color : "transparent"
             border.width: 1
-            border.color: Theme.alpha(Theme.text, 0.15)
+            border.color: Theme.alpha(control.theme.palette.text, 0.15)
         }
     }
 
     // The chevron at the right.
     indicator: Icon {
-        x: control.width - width - Theme.controlPadding
+        theme: control.theme
+        x: control.width - width - control.theme.metrics.controlPadding
         y: Math.round((control.height - height) / 2)
         name: "chevron-down"
         size: 10
         visible: !edit.readOnly
-        color: control.hovered || control.down ? Theme.text : Theme.textSecondary
+        color: control.hovered || control.down ? control.theme.palette.text : control.theme.palette.textSecondary
     }
 
     background: FieldFrame {
+        theme: control.theme
         hovered: control.hovered || control.down
         focused: control.visualFocus
         invalid: edit.invalid
@@ -326,7 +332,7 @@ T.ComboBox {
 
         width: ListView.view ? ListView.view.width : implicitWidth
         // Options hidden by the filter take no height; separators are short.
-        height: !matches ? 0 : separator ? 9 : Theme.controlHeight + 2
+        height: !matches ? 0 : separator ? 9 : control.theme.metrics.controlHeight + 2
         visible: matches
         enabled: !separator && !(raw && raw.enabled === false)
         leftPadding: 26
@@ -349,26 +355,30 @@ T.ComboBox {
                 objectName: "optionText"
                 anchors { left: optionMark.right; right: parent.right; verticalCenter: parent.verticalCenter }
                 text: option.text
-                color: option.enabled ? Theme.text : Theme.textTertiary
+                color: option.enabled ? control.theme.palette.text : control.theme.palette.textTertiary
                 font: option.font
-                renderType: Theme.textRenderType
+                renderType: control.theme.type.textRenderType
                 elide: Text.ElideRight
             }
         }
         // The row's background: highlighted when hovered or keyboard-selected, with
         // a tick for the current option, or a line for a separator.
-        background: Face {
-            role: Face.Item
+        background: Part {
+            kind: Part.Item
+            theme: control.theme
             hovered: option.highlighted && option.enabled && !option.separator
             Icon {
+                theme: control.theme
                 x: 8
                 anchors.verticalCenter: parent.verticalCenter
                 name: "check"
                 size: 10
-                color: Theme.text
+                color: control.theme.palette.text
                 visible: option.current && !option.separator
             }
-            Rule {
+            Part {
+                kind: Part.Rule
+                theme: control.theme
                 visible: option.separator
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
                 height: 1
@@ -383,8 +393,8 @@ T.ComboBox {
         y: control.height + 4
         width: Math.max(control.width, control._popupWidth)
         height: Math.min(contentItem.implicitHeight + topPadding + bottomPadding,
-                         (control.filterable ? Theme.controlHeight + 5 : 0)
-                         + 12 * (Theme.controlHeight + 2) + topPadding + bottomPadding,
+                         (control.filterable ? control.theme.metrics.controlHeight + 5 : 0)
+                         + 12 * (control.theme.metrics.controlHeight + 2) + topPadding + bottomPadding,
                          control.Window.height - topMargin - bottomMargin)
         margins: 4
         padding: 4
@@ -411,12 +421,12 @@ T.ComboBox {
             control._popupWidth = Math.min(360, Math.ceil(w) + 26 + 10 + (marks ? 18 : 0) + 2 * padding);
         }
 
-        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.durationFast } }
-        exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.durationFast } }
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: control.theme.motion.durationFast } }
+        exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: control.theme.motion.durationFast } }
 
         contentItem: Item {
             implicitHeight: (filterBar.visible ? filterBar.height + 5 : 0)
-                            + (options.contentHeight > 0 ? options.contentHeight : Theme.controlHeight + 2)
+                            + (options.contentHeight > 0 ? options.contentHeight : control.theme.metrics.controlHeight + 2)
 
             // What has been typed. The keyboard stays with the dropdown, so
             // the arrow keys and Enter work while filtering.
@@ -425,26 +435,27 @@ T.ComboBox {
                 objectName: "filterBar"
                 visible: control.filterable
                 width: parent.width
-                height: Theme.controlHeight
+                height: control.theme.metrics.controlHeight
                 Icon {
+                    theme: control.theme
                     x: 8
                     anchors.verticalCenter: parent.verticalCenter
                     name: "search"
                     size: 10
-                    color: Theme.textTertiary
+                    color: control.theme.palette.textTertiary
                 }
                 Text {
                     anchors { left: parent.left; leftMargin: 26; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     text: control._filter !== "" ? control._filter : qsTr("Type to filter")
-                    color: control._filter !== "" ? Theme.text : Theme.textTertiary
+                    color: control._filter !== "" ? control.theme.palette.text : control.theme.palette.textTertiary
                     font: control.font
-                    renderType: Theme.textRenderType
+                    renderType: control.theme.type.textRenderType
                     elide: Text.ElideLeft
                 }
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; top: parent.bottom; topMargin: 2 }
                     height: 1
-                    color: Theme.border
+                    color: control.theme.palette.border
                 }
             }
 
@@ -487,17 +498,17 @@ T.ComboBox {
             // Shown when the filter hides every option.
             Text {
                 anchors { left: parent.left; leftMargin: 26; bottom: parent.bottom }
-                height: Theme.controlHeight + 2
+                height: control.theme.metrics.controlHeight + 2
                 verticalAlignment: Text.AlignVCenter
                 visible: options.contentHeight <= 0 && control.count > 0
                 text: qsTr("No matches")
-                color: Theme.textTertiary
+                color: control.theme.palette.textTertiary
                 font: control.font
-                renderType: Theme.textRenderType
+                renderType: control.theme.type.textRenderType
             }
         }
 
-        background: PopupBackground { }
+        background: Part { kind: Part.Popup; theme: control.theme }
     }
 
     // A driven or read-only dropdown shows its value but doesn't open: this

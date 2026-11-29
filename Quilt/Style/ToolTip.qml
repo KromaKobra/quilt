@@ -1,4 +1,5 @@
 import QtQuick
+import Quilt.Style
 import QtQuick.Templates as T
 
 // Help on hover. It waits Theme.toolTipDelay, but appears at once when
@@ -9,6 +10,9 @@ import QtQuick.Templates as T
 // T.ToolTip, the Qt Quick template, which handles the delay and showing.
 T.ToolTip {
     id: control
+
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
 
     property bool _below: false   // internal: no room above the parent, so show below it
     property double _closedAt: 0
@@ -33,22 +37,22 @@ T.ToolTip {
     // top-left corner into window coordinates.
     onAboutToShow: _below = !!parent && parent.mapToItem(null, 0, 0).y < implicitHeight + 10
 
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.durationFast } }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.durationFast } }
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: control.theme.motion.durationFast } }
+    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: control.theme.motion.durationFast } }
 
     contentItem: Text {
         text: control.text
-        color: Theme.text
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSizeSmall
-        renderType: Theme.textRenderType
+        color: control.theme.palette.text
+        font.family: control.theme.type.fontFamily
+        font.pixelSize: control.theme.type.fontSizeSmall
+        renderType: control.theme.type.textRenderType
         wrapMode: Text.Wrap
         // Wrap long help text instead of growing without limit.
         width: Math.min(implicitWidth, 280)
     }
 
-    background: PopupBackground {
-        slot: "toolTip"
-        radius: Theme.controlRadius + 2
+    background: Part {
+        kind: Part.ToolTip
+        theme: control.theme
     }
 }

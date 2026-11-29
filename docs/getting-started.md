@@ -16,13 +16,14 @@ This page walks through `examples/minimal.qml`, the smallest useful Quilt app, o
 
 ## 1. Run it
 
-From the repository root:
+From the repository root, build Quilt's modules once (its theme engine is C++), then run the example:
 
 ```sh
-qml6 -I . examples/minimal.qml
+cmake -S . -B build/quilt -G Ninja && cmake --build build/quilt
+qml6 -I build/quilt/qml examples/minimal.qml
 ```
 
-`qml6` is Qt's QML runtime: it loads a `.qml` file and runs it, with no compiling. (It may be called `qml` on your system; [Testing](testing.md#finding-the-qt-tools) explains where to find it.) `-I .` adds the current folder to the places QML looks for modules, so `import Quilt` finds the `Quilt/` folder.
+`qml6` is Qt's QML runtime: it loads a `.qml` file and runs it, with no compiling. (It may be called `qml` on your system; [Testing](testing.md#finding-the-qt-tools) explains where to find it.) `-I build/quilt/qml` adds the built modules to the places QML looks for them, so `import Quilt` finds Quilt. The example itself is read from the source folder: edit it and run it again.
 
 You should see a window with four panels: a blue square in the middle (the "Viewport"), a list on the left (the "Outliner"), an inspector on the right and an empty "Timeline" along the bottom.
 

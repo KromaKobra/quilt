@@ -19,6 +19,9 @@ import Quilt.Style
 T.TextField {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property bool live: false               // true: report every keystroke, not just the result
     property int elide: Text.ElideRight     // how text that doesn't fit is cut while idle
     property bool search: false             // a search field: a leading glyph and a clear button
@@ -93,9 +96,9 @@ T.TextField {
     }
 
     implicitWidth: 120
-    implicitHeight: Theme.controlHeight
-    leftPadding: Theme.controlPadding + (search ? 16 : 0)
-    rightPadding: Theme.controlPadding + (clear.visible ? 16 : 0)
+    implicitHeight: control.theme.metrics.controlHeight
+    leftPadding: control.theme.metrics.controlPadding + (search ? 16 : 0)
+    rightPadding: control.theme.metrics.controlPadding + (clear.visible ? 16 : 0)
     topPadding: 0
     bottomPadding: 0
     verticalAlignment: TextInput.AlignVCenter
@@ -107,14 +110,14 @@ T.TextField {
     // While idle the text is drawn by `idle` below, so it can be cut with
     // an ellipsis and show "Mixed". The real text is made invisible
     // (transparent) until the field has focus.
-    color: activeFocus ? Theme.text : "transparent"
-    selectionColor: Theme.textSelection
-    selectedTextColor: Theme.text
-    placeholderTextColor: Theme.textTertiary
-    cursorDelegate: Theme._ownCaret ? caret : null
-    font.family: Theme.fontFamily
-    font.pixelSize: Theme.fontSize
-    renderType: Theme.textRenderType
+    color: activeFocus ? control.theme.palette.text : "transparent"
+    selectionColor: control.theme.palette.textSelection
+    selectedTextColor: control.theme.palette.text
+    placeholderTextColor: control.theme.palette.textTertiary
+    cursorDelegate: (control.theme.motion.caretStyle !== ThemeSpec.Line) ? caret : null
+    font.family: control.theme.type.fontFamily
+    font.pixelSize: control.theme.type.fontSize
+    renderType: control.theme.type.textRenderType
 
     // Focus arrived: remember the text. Focus left: apply what was typed.
     onActiveFocusChanged: {
@@ -157,6 +160,7 @@ T.TextField {
     }
 
     background: FieldFrame {
+        theme: control.theme
         hovered: control.hovered
         focused: control.activeFocus && !control.flat
         invalid: (edit.invalid || (control._dirty && !control.acceptableInput)) && !control.flat
@@ -165,11 +169,12 @@ T.TextField {
 
     // The magnifier of a search field.
     Icon {
-        x: Theme.controlPadding - 1
+        theme: control.theme
+        x: control.theme.metrics.controlPadding - 1
         anchors.verticalCenter: parent.verticalCenter
         visible: control.search
         name: "search"
-        color: Theme.textTertiary
+        color: control.theme.palette.textTertiary
     }
 
     // The text as shown when the field has no focus (elided, or "Mixed").
@@ -181,12 +186,12 @@ T.TextField {
         visible: !control.activeFocus
         text: edit.mixed ? qsTr("Mixed") : control.displayText
         elide: control.elide
-        color: !control.enabled ? Theme.textTertiary
-             : edit.mixed ? Theme.textSecondary
-             : edit.driven ? Theme.driven
-             : edit.invalid ? Theme.textTertiary : Theme.text
+        color: !control.enabled ? control.theme.palette.textTertiary
+             : edit.mixed ? control.theme.palette.textSecondary
+             : edit.driven ? control.theme.palette.driven
+             : edit.invalid ? control.theme.palette.textTertiary : control.theme.palette.text
         font: control.font
-        renderType: Theme.textRenderType
+        renderType: control.theme.type.textRenderType
     }
 
     // The placeholder, shown when the field is empty.
@@ -199,7 +204,7 @@ T.TextField {
         elide: Text.ElideRight
         color: control.placeholderTextColor
         font: control.font
-        renderType: Theme.textRenderType
+        renderType: control.theme.type.textRenderType
     }
 
     // The clear button of a search field.
@@ -217,10 +222,11 @@ T.TextField {
             control._startText = control.text;
         }
         Icon {
+            theme: control.theme
             anchors.centerIn: parent
             name: "close"
             size: 10
-            color: clear.containsMouse ? Theme.text : Theme.textSecondary
+            color: clear.containsMouse ? control.theme.palette.text : control.theme.palette.textSecondary
         }
     }
 

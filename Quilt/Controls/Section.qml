@@ -22,6 +22,9 @@ import Quilt.Style
 Item {
     id: section
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property string title
     property bool expanded: true
     property string key                     // remember `expanded` under this name (uses QtCore Settings)
@@ -111,7 +114,7 @@ Item {
         id: header
         objectName: "header"
         width: parent.width
-        height: Theme.rowHeight
+        height: section.theme.metrics.rowHeight
         activeFocusOnTab: true
 
         Accessible.role: Accessible.Button
@@ -131,15 +134,16 @@ Item {
             event.accepted = true;
         }
 
-        Rectangle {
+        // The header's highlight (Part.Section), ringed while it has the
+        // focus (only Tab gives the header focus).
+        Part {
             anchors.fill: parent
-            color: Theme.rowHover
-            visible: headerHover.hovered || header.activeFocus
-        }
-        FocusRing {
-            offset: -1
-            baseRadius: Theme.controlRadius + 1
-            shown: header.activeFocus           // only Tab gives the header focus
+            kind: Part.Section
+            theme: section.theme
+            hovered: headerHover.hovered
+            focused: header.activeFocus
+            focusRing: true
+            ringOffset: -2
         }
 
         HoverHandler { id: headerHover }
@@ -155,28 +159,29 @@ Item {
 
         // The chevron: points down when open, right when closed.
         Icon {
-            x: Theme.gutter - 4
+            theme: section.theme
+            x: section.theme.metrics.gutter - 4
             anchors.verticalCenter: parent.verticalCenter
             name: "chevron-down"
             size: 10
             rotation: section._open ? 0 : -90
-            Behavior on rotation { NumberAnimation { duration: Theme.duration; easing.type: Theme.easing } }
+            Behavior on rotation { NumberAnimation { duration: section.theme.motion.duration; easing.type: section.theme.motion.easing } }
         }
 
         Text {
             id: titleText
-            x: Theme.gutter + 14
+            x: section.theme.metrics.gutter + 14
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, parent.width - x - accessorySlot.width - Theme.panelPadding - 16)
+            width: Math.min(implicitWidth, parent.width - x - accessorySlot.width - section.theme.metrics.panelPadding - 16)
             text: section.title
             elide: Text.ElideRight
-            color: Theme.text
-            font.family: Theme.fontFamilyTitle
-            font.pixelSize: Theme.fontSizeTitle
-            font.weight: Theme.fontWeightStrong
-            font.capitalization: Theme.titleCapitalization
-            font.letterSpacing: Theme.titleLetterSpacing
-            renderType: Theme.textRenderType
+            color: section.theme.palette.text
+            font.family: section.theme.type.fontFamilyTitle
+            font.pixelSize: section.theme.type.fontSizeTitle
+            font.weight: section.theme.type.fontWeightStrong
+            font.capitalization: section.theme.type.titleCapitalization
+            font.letterSpacing: section.theme.type.titleLetterSpacing
+            renderType: section.theme.type.textRenderType
         }
 
         // Something in here was changed, even though it can't be seen.
@@ -185,13 +190,13 @@ Item {
             width: 5
             height: 5
             radius: width / 2
-            color: Theme.accent
+            color: section.theme.palette.accent
             visible: section.hasModified && !section._open
         }
 
         Row {
             id: accessorySlot
-            anchors { right: parent.right; rightMargin: Theme.panelPadding; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; rightMargin: section.theme.metrics.panelPadding; verticalCenter: parent.verticalCenter }
             spacing: 4
         }
     }
@@ -206,8 +211,8 @@ Item {
 
         // Small sections slide; a long one sliding open costs more than it explains.
         Behavior on height {
-            enabled: section._animate && body.implicitHeight < 420 && Theme.duration > 0
-            NumberAnimation { duration: Theme.duration; easing.type: Theme.easing }
+            enabled: section._animate && body.implicitHeight < 420 && section.theme.motion.duration > 0
+            NumberAnimation { duration: section.theme.motion.duration; easing.type: section.theme.motion.easing }
         }
 
         Column {
@@ -219,7 +224,9 @@ Item {
         }
     }
 
-    Rule {
+    Part {
+        kind: Part.Rule
+        theme: section.theme
         visible: section.divider
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 6 }
         height: 1

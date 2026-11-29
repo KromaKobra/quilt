@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-// `import Quilt.Style` gives this file Theme, Surface and the other style types.
+// `import Quilt.Style` gives this file Theme, ThemeScope, Part and the other style types.
 import Quilt.Style
 // The layout engine (a plain JavaScript file), used below as Tree.xxx().
 import "LayoutTree.js" as Tree
@@ -33,6 +33,9 @@ Item {
     // `id: area` lets every child below refer to this DockArea as `area`.
     id: area
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     // ---------------------------------------------------------------------
     //  Configuration (read from the main area)
 
@@ -45,9 +48,12 @@ Item {
     // Panels it doesn't mention are placed by their `area` hint.
     property var defaultLayout: null
 
-    // Colours and sizes for docking. A DockStyle's defaults come from Theme;
-    // an app can override any of them (`style.gap: 1`) or assign a new DockStyle.
+    // Docking's sizes and timings. A DockStyle's defaults come from the
+    // area's theme; an app can override any of them (`style.gap: 1`) or
+    // assign a new DockStyle. Colours are the theme's: put a ThemeScope on
+    // the area, or on a panel, to change them.
     property DockStyle style: DockStyle { }
+    Binding { target: area.style; property: "theme"; value: area.theme }
 
     // Creates pop-out windows. Defaults to DockWindow; supply your own
     // DockWindow { ... } to add menus, toolbars or a different title.
@@ -157,7 +163,7 @@ Item {
 
     // The options LayoutTree's layout functions take.
     function _options() {
-        return { gap: style.gap, tabHeight: style.tabHeight, constraints: _constraints };
+        return { gap: style.gap, margin: style.margin, tabHeight: style.tabHeight, constraints: _constraints };
     }
 
     // Where everything is: Tree.computeLayout's result for this area's size.
@@ -568,11 +574,11 @@ Item {
     //  Visuals (declared in drawing order: later children are drawn on top,
     //  unless `z` says otherwise)
 
-    // The background, visible in the gaps between panels.
-    Surface {
+    // The background, visible in the gaps between panels (Part.Canvas).
+    Part {
         anchors.fill: parent
-        slot: "canvas"
-        fill: area.style.background
+        kind: Part.Canvas
+        theme: area.theme
     }
 
     // A hint shown when the area is empty. qsTr() marks text for translation.
@@ -580,10 +586,10 @@ Item {
         anchors.centerIn: parent
         visible: area.root === null
         text: area._dragOver ? qsTr("Drop to dock here") : qsTr("No panels open")
-        color: area.style.textFaint
-        font.family: area.style.fontFamily
-        font.pixelSize: area.style.fontPixelSize
-        renderType: area.style.textRenderType
+        color: area.theme.palette.textTertiary
+        font.family: area.theme.type.fontFamilyTitle
+        font.pixelSize: area.theme.type.fontSize
+        renderType: area.theme.type.textRenderType
     }
 
     // One DockStack per stack id in stackModel. The Repeater creates a delegate
@@ -613,7 +619,7 @@ Item {
     // When a new target appears while the preview is already visible, it glides
     // from the old rectangle to the new one; when it first appears, it fades in
     // in place (the `fade` Behavior is only enabled once it is visible).
-    Rectangle {
+    Part {
         id: preview
         readonly property var r: area._previewRect
         property var shown: ({ x: 0, y: 0, width: 0, height: 0 })
@@ -629,17 +635,16 @@ Item {
         width: shown.width
         height: shown.height
         radius: area.style.radius
-        color: area.style.dropFill
-        border.width: 1
-        border.color: area.style.accent
+        kind: Part.DropIndicator
+        theme: area.theme
         opacity: r ? 1 : 0
         visible: opacity > 0
         // A `Behavior on x` animates every change of x instead of jumping.
-        Behavior on opacity { NumberAnimation { duration: Theme.durationFast } }
-        Behavior on x { id: fade; NumberAnimation { duration: Theme.durationFast; easing.type: area.style.easing } }
-        Behavior on y { enabled: fade.enabled; NumberAnimation { duration: Theme.durationFast; easing.type: area.style.easing } }
-        Behavior on width { enabled: fade.enabled; NumberAnimation { duration: Theme.durationFast; easing.type: area.style.easing } }
-        Behavior on height { enabled: fade.enabled; NumberAnimation { duration: Theme.durationFast; easing.type: area.style.easing } }
+        Behavior on opacity { NumberAnimation { duration: area.theme.motion.durationFast } }
+        Behavior on x { id: fade; NumberAnimation { duration: area.theme.motion.durationFast; easing.type: area.style.easing } }
+        Behavior on y { enabled: fade.enabled; NumberAnimation { duration: area.theme.motion.durationFast; easing.type: area.style.easing } }
+        Behavior on width { enabled: fade.enabled; NumberAnimation { duration: area.theme.motion.durationFast; easing.type: area.style.easing } }
+        Behavior on height { enabled: fade.enabled; NumberAnimation { duration: area.theme.motion.durationFast; easing.type: area.style.easing } }
     }
 
     // "Dock along the whole edge" indicators, shown while a drag is over us.
@@ -657,10 +662,10 @@ Item {
             y: r.y
             width: r.width
             height: r.height
-            radius: Theme.controlRadius * 1.5
-            color: hot ? area.style.accent : area.style.panel
+            radius: area.theme.metrics.controlRadius * 1.5
+            color: hot ? area.theme.palette.accent : area.theme.palette.surface
             border.width: 1
-            border.color: hot ? area.style.accent : area.style.border
+            border.color: hot ? area.theme.palette.accent : area.theme.palette.border
 
             // A bar on the matching side of the square shows the edge.
             Rectangle {
@@ -669,8 +674,8 @@ Item {
                 y: indicator.modelData === "bottom" ? indicator.height - inset - height : inset
                 width: indicator.vertical ? indicator.width * 0.3 : indicator.width - 2 * inset
                 height: indicator.vertical ? indicator.height - 2 * inset : indicator.height * 0.3
-                radius: Theme.controlRadius / 2
-                color: indicator.hot ? area.style.panel : area.style.accent
+                radius: area.theme.metrics.controlRadius / 2
+                color: indicator.hot ? area.theme.palette.surface : area.theme.palette.accent
             }
         }
     }

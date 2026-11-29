@@ -38,7 +38,7 @@ How the modules use each other (an arrow points at what is used):
 
 ```
                  ┌──────────────┐
-                 │ Quilt.Style  │  Theme, Face, Surface, Icon, Menu, ToolTip, …
+                 │ Quilt.Style  │  Theme, ThemeScope, Part, Box, Icon, Menu, …
                  └──────▲───────┘
             ┌───────────┴────────────┐
    ┌────────┴────────┐     ┌─────────┴────────┐     ┌──────────────┐
@@ -63,27 +63,33 @@ Sizes are approximate lines of code, not counting comments and blank lines. ★ 
 | `SplitHandles.qml` | 75 | **Every split line of an area**, as one item: hover highlight, cursor and dragging. Calls `DockArea.beginResize()`/`resize()`/`endResize()` |
 | `DockPanel.qml` | 35 | **The app's panel**: configuration (id, title, hints, restrictions, size limits) plus its content |
 | `DockWindow.qml` | 25 | **The pop-out window**: an `ApplicationWindow` holding a secondary `DockArea` |
-| `DockStyle.qml` | 30 | Docking's colours and sizes, defaulting to theme tokens |
+| `DockStyle.qml` | 30 | Docking's sizes and timings, defaulting to the area's theme |
 | `Dock.qml` | 5 | Enums: `Dock.Left`, `Dock.ReturnPanels`, … |
 
 ### `Quilt/Style/`: the theme and drawing
 
 | File | What it does |
 |---|---|
-| ★ `Theme.qml` | **The singleton every file reads**: colour, size, timing and behaviour tokens, each bound to the current `ThemeSpec`. Also the helpers `alpha()`, `mix()`, `stepFactor()` |
-| `ThemeSpec.qml` | **A theme as data**: every token's value (Quilt's own look by default) and a `Skins` of painters |
-| `Skins.qml` | The painter slots a theme may fill: `field`, `button`, `panel`, `popup`, `check`, … |
-| ★ `Paint.js` | **How hosts get painters**: `apply()` creates a theme's painter inside a host; `ring()` and `flash()` create the focus ring and the correction flash on first use. Its header explains hosts and painters |
-| `Face.qml` | **Host** for the body of anything pressed or typed into: fields, buttons, segments, menu rows. Its `fill` is every control's background colour |
-| `Surface.qml` | **Host** for large backgrounds: the window canvas, a docked panel, a popup, the title bar |
-| `FocusRing.qml`, `CheckIndicator.qml`, `SwitchIndicator.qml`, `Track.qml`, `Thumb.qml`, `DialFace.qml`, `Spinner.qml`, `TabFace.qml`, `Rule.qml` | **Hosts** for one part each: the focus ring, a checkbox's box, a switch, a slider/progress track, a slider handle, a knob's dial, a busy wheel, a tab's underline, a separator line |
+| ★ `native/quilttheme.h/.cpp` | **`Theme`**, the singleton for the application's theme; **`ThemeScope`**, the attached property that themes a subtree; `ThemeSpec` and `ThemeInstance` (a spec made concrete for one mode, cached) |
+| ★ `native/quiltpart.h/.cpp` | **`Part`**: one themed surface. Resolves its `PartStyle` for its kind and state, springs between states, makes its focus ring, flash and painter on demand |
+| `native/quiltpartstyle.h/.cpp` | `PartState`, `PartStyle` (states laid over each other) and `Look` (a theme's part styles, with fallbacks between related parts) |
+| `native/quilttokens.h/.cpp` | The plain groups a theme is made of: `Colors` (a palette), `Typography`, `Metrics`, `Motion` |
+| ★ `native/quiltbox.h/.cpp`, `quiltboxpaint.h`, `shaders/box.*` | **`Box`**: a rounded box in a `Material`, with soft shadows, batched on the GPU; the same formulas on the CPU for the software renderer |
+| `native/quiltmaterial.h`, `quiltshadow.h` | `Material` and the `shadow` value type |
+| `QuiltSpec.qml`, `QuiltLook.qml` | **Quilt's own theme**: its two palettes, and its part styles (a template for writing a Look) |
+| `TrackPart.qml`, `SwitchPart.qml`, `CheckPart.qml`, `DialPart.qml`, `Spinner.qml` | Composite parts: a slider's groove and fill, a switch, a checkbox and its tick, a knob, a busy wheel |
 | `WindowOverlay.qml` | A theme's optional layer over a whole window (scanlines, grain) |
-| `Flash.qml` | The brief accent flash when Quilt corrected an entry (internal) |
 | `Icon.qml`, `Icons.js` | Line glyphs drawn from SVG paths on a 12-unit grid, and the table of paths |
 | `Menu.qml`, `MenuItem.qml`, `MenuSeparator.qml`, `Action.qml` | Qt's menu types in Quilt's look; checkable ones always show the app's state |
 | `ToolTip.qml`, `Tip.qml` | A themed tooltip, and `Tip`, which creates one only while it is wanted |
-| `PopupBackground.qml` | The surface of anything that floats, with an optional soft shadow |
 | `Rebind.qml` | Makes a property re-read its binding (fixes stale stock checkboxes) |
+
+### `themes/`: the bundled themes (a submodule)
+
+| File | What it does |
+|---|---|
+| `Catalog.qml` | `Quilt.Themes`: the list of bundled themes that `Theme.available` reads |
+| `Soft/Soft.qml`, `Soft/SoftLook.qml` | **Soft**: one matte material, everything extruded or pressed in, one accent; its palettes and its look |
 
 ### `Quilt/Controls/`: controls and the property grid
 
@@ -103,7 +109,7 @@ Sizes are approximate lines of code, not counting comments and blank lines. ★ 
 | `Section.qml` | A collapsible heading; keeps counts of modified and matching rows |
 | `PropertyRow.qml` | One row: the label (click = activate, drag = scrub), the modified dot, the control's slot, the row menu |
 | `Param.qml` | The parameter-state enum: `Param.Normal`, `Driven`, `Mixed`, `Invalid` |
-| `FieldFrame.qml` | A field's background: a `Face` in the Field role with a focus ring |
+| `FieldFrame.qml` | A field's background: a `Part.Field` with a focus ring |
 | `PressOutside.qml` | While a field is being typed into, notices a press anywhere else in the window so the text is applied first |
 | `Caret.qml` | A theme's custom text cursor |
 | `Clipboard.qml` | Plain-text clipboard access from QML |
@@ -261,16 +267,18 @@ From then on, whenever the cube's rotation changes, `ParameterSet._valueChanged(
 *A menu item runs `Theme.dark = false`.*
 
 ```
-Theme.dark = false                          Theme.qml
-  └─ onDarkChanged → _syncMode()
-       └─ _look().dark = false              the current ThemeSpec learns the mode
-            └─ every ThemeSpec colour `dark ? "#…" : "#…"` re-evaluates      ThemeSpec.qml
-                 └─ every Theme token `_look().surface`, … re-evaluates      Theme.qml
-                      ├─ Face.fill, Surface.fill, Text colours, …            (bindings in every control)
-                      └─ DockStyle.panel: Theme.surface, …                   (docking)
+Theme.dark = false                                  native/quilttheme.cpp
+  └─ updateInstance(): resolve(spec, light, overrides)
+       ├─ cached? no: new ThemeInstance              the spec's light Colors, and a Look created for them
+       ├─ Theme.instance changes
+       └─ ThemeScope::refreshRoots()                 every scope recomputes, outermost first
+            └─ each control's ThemeScope.instance changes
+                 ├─ control.theme.palette.… bindings re-evaluate      Text colours, …
+                 └─ Part.theme changes → connectTheme() → restyle()   native/quiltpart.cpp
+                      └─ the new Look's PartStyle, resolved for the part's state, in C++
 ```
 
-No code walks the interface to repaint it: every colour in Quilt is a binding that ends at a `Theme` token, so changing one value at the top updates everything that depends on it. Switching to another theme (`Theme.spec = paper`) works the same way, one level higher.
+No code walks the interface to repaint it: each control has one `theme` property, and everything it draws is a binding to it or a Part following it. The new instance is cached, so switching back costs only the restyling. Switching to another theme (`Theme.spec = soft`) works the same way.
 
 ## Where to look when…
 
@@ -287,7 +295,9 @@ No code walks the interface to repaint it: every colour in Quilt is a binding th
 | Typed text is read wrongly | `NumberField._parse()`, `Expr.js` (`compute`, `tokenize`, `parseTokens`) |
 | A linked value doesn't update | `ParameterSet._lookup()`, `_index()`, `_propagate()` |
 | Generated inspector rows are wrong | `Inspector._kind()`, `_component()`, `_readHints()`, `_applyHints()` |
-| A colour or size is wrong | `Theme.qml`, `ThemeSpec.qml`, then the host (`Face.qml`, `Surface.qml`, …) |
-| A theme's painter misbehaves | `Paint.js`, the host type, `Skins.qml` |
+| A colour or size is wrong | The theme's palette and metrics (`QuiltSpec.qml`, or the theme's spec), then its Look (`QuiltLook.qml`), then the control's `Part` |
+| A part looks wrong in one state | Its `PartStyle` and the order states are laid in (`native/quiltpartstyle.cpp`, `resolve()`) |
+| Shadows or corners are drawn wrong | `native/quiltboxpaint.h` (CPU) and `shaders/box.frag` (GPU): the same formulas |
+| A theme's painter misbehaves | `QuiltPart::updatePainter()`, and the painter's Component |
 </content>
 </invoke>

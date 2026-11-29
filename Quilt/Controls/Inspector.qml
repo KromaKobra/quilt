@@ -32,6 +32,9 @@ import Quilt.Style
 Item {
     id: inspector
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     // `default property alias content: column.data`: whatever is declared
     // inside an Inspector goes into the Column below.
     default property alias content: column.data
@@ -39,13 +42,13 @@ Item {
     // Width of the label column. Follows the panel until the user drags it.
     property real labelWidth: _autoLabelWidth
     // The automatic width: 38% of the width (less the gutter), 80..200 px.
-    readonly property real _autoLabelWidth: Math.round(Math.min(200, Math.max(80, (width - Theme.gutter) * 0.38)))
+    readonly property real _autoLabelWidth: Math.round(Math.min(200, Math.max(80, (width - inspector.theme.metrics.gutter) * 0.38)))
     property real maximumFieldWidth: 280    // controls stop growing here
     property real stackBelow: 200           // narrower than this, labels go above their controls
     property string filter                  // show only rows whose label contains this
     property bool searchable: false         // a field above the rows that sets `filter`
     property string emptyText               // shown when there are no rows, e.g. "Nothing selected"
-    property color background: Theme.surface    // what the inspector sits on, for the scroll fades
+    property color background: inspector.theme.palette.surface    // what the inspector sits on, for the scroll fades
 
     // Parameter objects to build rows from: a JS array, a list of QObjects,
     // a ListModel or a C++ item model (docs/controls-guide.md has the
@@ -300,9 +303,9 @@ Item {
     TextField {
         id: search
         objectName: "filterField"
-        x: Theme.panelPadding
+        x: inspector.theme.metrics.panelPadding
         y: 8
-        width: parent.width - 2 * Theme.panelPadding
+        width: parent.width - 2 * inspector.theme.metrics.panelPadding
         visible: inspector.searchable
         search: true
         live: true
@@ -343,8 +346,8 @@ Item {
             id: glide
             target: flick
             property: "contentY"
-            duration: Theme.duration
-            easing.type: Theme.easing
+            duration: inspector.theme.motion.duration
+            easing.type: inspector.theme.motion.easing
         }
 
         // Wheel scrolling. A focused control that wants the wheel takes it before
@@ -355,10 +358,10 @@ Item {
             onWheel: event => {
                 const max = Math.max(0, flick.contentHeight - flick.height);
                 const precise = event.pixelDelta.y !== 0;
-                const delta = precise ? event.pixelDelta.y : event.angleDelta.y / 120 * 2 * Theme.rowHeight;
+                const delta = precise ? event.pixelDelta.y : event.angleDelta.y / 120 * 2 * inspector.theme.metrics.rowHeight;
                 const from = glide.running ? flick.target : flick.contentY;
                 flick.target = Math.min(max, Math.max(0, from - delta));
-                if (precise || Theme.duration === 0) {
+                if (precise || inspector.theme.motion.duration === 0) {
                     glide.stop();
                     flick.contentY = flick.target;
                 } else {
@@ -451,7 +454,7 @@ Item {
     // Drag it to resize the label column; double-click to size it automatically again.
     MouseArea {
         id: divider
-        x: Theme.gutter + inspector.labelWidth - 7
+        x: inspector.theme.metrics.gutter + inspector.labelWidth - 7
         y: flick.y
         width: 8
         height: Math.min(flick.height, column.height)
@@ -466,16 +469,18 @@ Item {
         onPositionChanged: event => {
             if (!pressed)
                 return;
-            const x = mapToItem(inspector, event.x - grab, 0).x + 7 - Theme.gutter;
-            inspector.labelWidth = Math.round(Math.min(inspector.width - Theme.gutter - 72, Math.max(48, x)));
+            const x = mapToItem(inspector, event.x - grab, 0).x + 7 - inspector.theme.metrics.gutter;
+            inspector.labelWidth = Math.round(Math.min(inspector.width - inspector.theme.metrics.gutter - 72, Math.max(48, x)));
         }
         // Double-click: back to following the width (a binding again).
         onDoubleClicked: inspector.labelWidth = Qt.binding(() => inspector._autoLabelWidth)
-        Rule {
+        Part {
+            kind: Part.Rule
+            theme: inspector.theme
             x: 3
             width: 1
             height: parent.height
-            ink: divider.pressed ? Theme.accent : Theme.border
+            pressed: divider.pressed
             visible: divider.containsMouse || divider.pressed
         }
     }
@@ -484,15 +489,15 @@ Item {
     Text {
         objectName: "emptyText"
         anchors.centerIn: flick
-        width: parent.width - 2 * Theme.panelPadding
+        width: parent.width - 2 * inspector.theme.metrics.panelPadding
         readonly property bool nothing: column.height <= column.topPadding + 1
         visible: nothing && text !== ""
         text: inspector.filter !== "" ? qsTr("Nothing matches “%1”").arg(inspector.filter) : inspector.emptyText
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        color: Theme.textTertiary
-        font.family: Theme.fontFamily
-        font.pixelSize: Theme.fontSize
-        renderType: Theme.textRenderType
+        color: inspector.theme.palette.textTertiary
+        font.family: inspector.theme.type.fontFamily
+        font.pixelSize: inspector.theme.type.fontSize
+        renderType: inspector.theme.type.textRenderType
     }
 }

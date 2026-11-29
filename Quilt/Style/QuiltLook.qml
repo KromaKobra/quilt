@@ -1,0 +1,191 @@
+import QtQuick
+import Quilt.Style
+
+// Quilt's own look: flat fills, hairlines, one accent. The part styles of
+// QuiltSpec, and of any spec that gives no look of its own. A template for
+// writing a Look: every part is styled here.
+//
+// Quilt creates one of these per mode; `palette` is that mode's colours.
+// docs/visual-design.md explains the choices; docs/theming.md lists the parts.
+Look {
+    id: look
+
+    // Popups float: a fill, a hairline edge, and (where the palette has one)
+    // a soft shadow below.
+    Material {
+        id: popupMaterial
+        fill: look.palette.raised
+        border: look.palette.border
+        borderWidth: 1
+        raiseA { y: 2; blur: 8; color: look.palette.shadow }
+    }
+
+    // What every control shares: dim when disabled.
+    PartStyle {
+        id: control
+        disabled.ink: look.palette.textTertiary
+    }
+
+    // --- Window and docking chrome -------------------------------------------
+
+    canvas: PartStyle { rest.fill: look.palette.canvas }
+    panel: PartStyle {
+        rest { fill: look.palette.surface; border: look.palette.panelOutline; borderWidth: look.metrics.outlineWidth }
+    }
+    // One surface with the panel: the strip has no fill, only a hairline
+    // under it.
+    tabStrip: PartStyle {
+        edge: Qt.BottomEdge
+        edgeWidth: 1
+        rest.fill: look.palette.border
+    }
+    // The current tab's underline: the accent in the active panel. The tab's
+    // ink colours its title.
+    tab: PartStyle {
+        edge: Qt.BottomEdge
+        edgeWidth: 2
+        inset: 10
+        radius: 1
+        rest { fill: "transparent"; ink: look.palette.textSecondary }
+        hovered.ink: look.palette.text
+        checked { fill: look.palette.textTertiary; ink: look.palette.text }
+        focused.fill: look.palette.accent
+    }
+    titleBar: PartStyle { rest.fill: look.palette.canvas }
+    splitHandle: PartStyle { rest.fill: look.palette.accent }
+    dropIndicator: PartStyle {
+        rest { fill: look.alpha(look.palette.accent, 0.16); border: look.palette.accent; borderWidth: 1.5 }
+    }
+
+    // --- Popups --------------------------------------------------------------
+
+    popup: PartStyle { rest.material: popupMaterial }
+    toolTip: PartStyle { radius: look.metrics.controlRadius; rest.material: popupMaterial }
+    item: PartStyle {
+        base: control
+        rest { fill: "transparent"; ink: look.palette.fillInk }
+        hovered.fill: look.palette.controlFill
+        marked { border: look.palette.textTertiary; borderWidth: 1 }
+        checked { fill: look.palette.accent; ink: look.palette.accentInk; borderWidth: 0 }
+    }
+
+    // --- Fields and buttons --------------------------------------------------
+
+    field: PartStyle {
+        base: control
+        rest { fill: look.palette.control; border: look.palette.controlBorder; borderWidth: 1 }
+        flat { fill: "transparent"; borderWidth: 0 }
+        hovered.fill: look.palette.controlHover
+    }
+    fieldLevel: PartStyle {
+        rest.fill: look.palette.controlFill
+        hovered.fill: look.mix(look.palette.controlFill, look.palette.text, 0.1)
+        pressed.fill: look.mix(look.palette.controlFill, look.palette.accent, 0.45)
+    }
+    button: PartStyle {
+        base: control
+        rest { fill: look.palette.control; border: look.palette.controlBorder; borderWidth: 1 }
+        flat.fill: "transparent"
+        hovered.fill: look.palette.controlHover
+        checked.fill: look.palette.controlFill
+        pressed.fill: look.palette.controlFill
+    }
+    primaryButton: PartStyle {
+        base: control
+        rest { fill: look.palette.accent; ink: look.palette.accentInk }
+        hovered.fill: look.mix(look.palette.accent, look.palette.text, 0.12)
+        pressed.fill: look.mix(look.palette.accent, look.palette.accentInk, 0.18)
+    }
+    toolButton: PartStyle {
+        base: control
+        rest.fill: "transparent"
+        hovered.fill: look.palette.controlHover
+        checked.fill: look.palette.controlFill
+        pressed.fill: look.palette.controlFill
+        danger { fill: look.palette.danger; ink: look.palette.dangerInk }
+    }
+    stepButton: PartStyle {
+        rest.fill: "transparent"
+        hovered { fill: look.palette.controlFill; opacity: 0.6 }
+        pressed { fill: look.palette.controlFill; opacity: 1 }
+    }
+    segmentTrack: PartStyle {
+        rest { fill: look.palette.control; border: look.palette.controlBorder; borderWidth: 1 }
+    }
+    segment: PartStyle {
+        base: control
+        rest { fill: "transparent"; ink: look.palette.textSecondary }
+        hovered.ink: look.palette.text
+        checked { fill: look.palette.controlFill; ink: look.palette.fillInk }
+        driven.fill: look.mix(look.palette.controlFill, look.palette.driven, 0.35)
+        focused { border: look.palette.focus; borderWidth: 1 }
+    }
+
+    // --- Toggles ---------------------------------------------------------------
+
+    checkBox: PartStyle {
+        rest { fill: "transparent"; border: look.palette.textTertiary; borderWidth: 1.5 }
+        hovered.border: look.palette.textSecondary
+        pressed.fill: look.palette.controlHover
+        checked { fill: look.palette.accent; borderWidth: 0 }
+        checkedPressed.fill: look.palette.accent
+        driven.fill: look.palette.driven
+    }
+    checkMark: PartStyle { rest.ink: look.palette.accentInk }
+    switchTrack: PartStyle {
+        rest.fill: look.palette.controlFill
+        hovered.fill: look.mix(look.palette.controlFill, look.palette.text, 0.1)
+        checked.fill: look.palette.accent
+        driven.fill: look.palette.driven
+    }
+    switchThumb: PartStyle {
+        rest.fill: look.palette.textSecondary
+        checked.fill: look.palette.accentInk
+    }
+
+    // --- Ranges ------------------------------------------------------------------
+
+    sliderTrack: PartStyle { rest.fill: look.palette.controlFill }
+    sliderFill: PartStyle {
+        rest.fill: look.palette.accent
+        driven.fill: look.palette.driven
+    }
+    sliderThumb: PartStyle {
+        rest { fill: look.palette.text; border: look.palette.focus; borderWidth: 0 }
+        focused.borderWidth: 2
+        pressed.borderWidth: 2
+    }
+    scrollThumb: PartStyle {
+        rest.fill: look.palette.controlFill
+        hovered.fill: look.palette.textTertiary
+        pressed.fill: look.palette.textSecondary
+    }
+    // A knob is drawn as arcs (DialPart.qml): the groove and face are bare,
+    // and the value part's colours are the arcs' (fill: the scale; ink: the value).
+    dialGroove: PartStyle { rest.fill: "transparent" }
+    dialFace: PartStyle { rest.fill: "transparent" }
+    dialValue: PartStyle {
+        rest { fill: look.palette.controlFill; ink: look.palette.accent }
+        hovered.fill: look.mix(look.palette.controlFill, look.palette.text, 0.12)
+        pressed.fill: look.mix(look.palette.controlFill, look.palette.text, 0.12)
+        driven.ink: look.palette.driven
+    }
+
+    // --- The rest ----------------------------------------------------------------
+
+    spinner: PartStyle { rest.ink: look.palette.textSecondary }
+    focusRing: PartStyle {
+        rest { fill: "transparent"; border: look.palette.focus; borderWidth: look.metrics.focusWidth }
+        invalid.border: look.palette.error
+    }
+    rule: PartStyle {
+        rest.fill: look.palette.border
+        pressed.fill: look.palette.accent         // a divider being dragged
+    }
+    section: PartStyle {
+        radius: 0
+        rest.fill: "transparent"
+        hovered.fill: look.palette.rowHover
+        focused.fill: look.palette.rowHover
+    }
+}

@@ -25,13 +25,16 @@ import Quilt.Style
 Item {
     id: bar
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     // Menus declared inside the TitleBar go into the MenuBar below.
     default property alias menus: menuBar.contentData
     property string title: frameless ? window.title : ""    // with the system's title bar, that shows it
     property url icon                           // a small image at the far left
     property alias leading: leadingSlot.data    // your items after the menus
     property alias trailing: trailingSlot.data  // your items before the window buttons
-    property color color: Theme.canvas
+    property color color: barFace.fill   // the bar's background: the theme's (Part.TitleBar) unless set
     property bool windowButtons: frameless      // show minimize/maximize/close (defaults to: the window is frameless)
     property bool buttonsOnLeft: Qt.platform.os === "osx"   // the buttons' side; macOS puts them on the left
     property real resizeMargin: 5               // how far in from the edge a frameless window resizes
@@ -53,14 +56,16 @@ Item {
     }
 
     implicitWidth: leftSide.width + rightSide.width + 120
-    implicitHeight: Theme.titleBarHeight
+    implicitHeight: bar.theme.metrics.titleBarHeight
 
-    // The bar's background: a Surface, so a theme can redraw it.
-    Surface {
+    // The bar's background (Part.TitleBar); focused while its window is active.
+    Part {
+        id: barFace
         anchors.fill: parent
-        slot: "bar"
-        fill: bar.color
-        active: !!bar.window && bar.window.active
+        kind: Part.TitleBar
+        theme: bar.theme
+        color: bar.color
+        focused: !!bar.window && bar.window.active
     }
 
     // The bar itself: drag to move, double-click to maximize.
@@ -88,12 +93,12 @@ Item {
         visible: room > 40
         text: bar.title
         elide: Text.ElideRight
-        color: bar.window && bar.window.active ? Theme.textSecondary : Theme.textTertiary
-        font.family: Theme.fontFamilyTitle
-        font.pixelSize: Theme.fontSize
-        font.capitalization: Theme.titleCapitalization
-        font.letterSpacing: Theme.titleLetterSpacing
-        renderType: Theme.textRenderType
+        color: bar.window && bar.window.active ? bar.theme.palette.textSecondary : bar.theme.palette.textTertiary
+        font.family: bar.theme.type.fontFamilyTitle
+        font.pixelSize: bar.theme.type.fontSize
+        font.capitalization: bar.theme.type.titleCapitalization
+        font.letterSpacing: bar.theme.type.titleLetterSpacing
+        renderType: bar.theme.type.textRenderType
     }
 
     // The left group: icon, menus, then the app's leading items.
@@ -184,21 +189,23 @@ Item {
         Accessible.name: tip
         Accessible.onPressAction: clicked()
 
-        Face {
+        Part {
             anchors.fill: parent
-            role: Face.Tool
+            kind: Part.ToolButton
+            theme: bar.theme
             radius: 0
             hovered: buttonHover.hovered
+            pressed: tap.pressed
             danger: button.danger
             opacity: tap.pressed ? 0.8 : 1
-            visible: buttonHover.hovered
         }
         Icon {
+            theme: bar.theme
             anchors.centerIn: parent
             name: button.glyph
             size: 10
             strokeWidth: 1.2
-            color: buttonHover.hovered ? (button.danger ? Theme.dangerInk : Theme.text) : Theme.textSecondary
+            color: buttonHover.hovered ? (button.danger ? bar.theme.palette.dangerInk : bar.theme.palette.text) : bar.theme.palette.textSecondary
         }
         HoverHandler { id: buttonHover }
         TapHandler {
@@ -227,7 +234,7 @@ Item {
             anchors.fill: parent
             color: "transparent"
             border.width: 1
-            border.color: Theme.border
+            border.color: bar.theme.palette.border
         }
 
         // One resize grip: an edge or a corner. `edges` combines Qt.LeftEdge,

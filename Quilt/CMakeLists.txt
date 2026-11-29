@@ -18,7 +18,13 @@
 cmake_minimum_required(VERSION 3.21)
 
 # Quilt needs Qt 6.8+ with Qt Quick and Qt Quick Controls.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 ShaderTools)
+
+# STATIC (the default) links Quilt into an application. The top-level
+# CMakeLists.txt sets SHARED to build plugins that `qml` and the tests load.
+if(NOT QUILT_LIBRARY_TYPE)
+    set(QUILT_LIBRARY_TYPE STATIC)
+endif()
 
 if(QT_KNOWN_POLICY_QTP0001)
     qt_policy(SET QTP0001 NEW)      # resources under :/qt/qml, on the default import path
@@ -35,7 +41,7 @@ add_subdirectory(Params)
 set_source_files_properties(DockManager.qml DockStack.qml SplitHandles.qml
     PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
 
-qt_add_library(quilt STATIC)
+qt_add_library(quilt ${QUILT_LIBRARY_TYPE})
 qt_add_qml_module(quilt
     URI Quilt
     VERSION 1.0

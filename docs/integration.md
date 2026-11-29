@@ -36,42 +36,25 @@ Docking never imports `Quilt.Controls`. An application that only wants docking c
 
 ## 1. Add Quilt to your project
 
-Copy the `Quilt/` folder (with its `Style/`, `Controls/` and `Params/` subfolders) into your project. The folder names must stay as they are, because they are the module names. Then pick one of the two ways below to make it importable.
+Copy the `Quilt/` folder (with its `Style/`, `Controls/` and `Params/` subfolders) into your project, and the `themes/` folder if you want the bundled themes. Quilt's theme engine (`Quilt/Style/native/`) is C++, so Quilt is built with CMake: either into your application, or as plugins you load from an import path. Qt Shader Tools must be installed (it compiles the box shader).
 
-### Option A: import path (no build step)
+### Option A: compiled into your application (CMake)
 
-Put the **parent** directory of `Quilt/` on the QML import path.
-
-With the `qml` runtime:
-
-```sh
-qml6 -I path/to/dir-containing-Quilt main.qml
-```
-
-From C++:
-
-```cpp
-QQmlApplicationEngine engine;
-engine.addImportPath(QStringLiteral("path/to/dir-containing-Quilt"));   // or a qrc:/ path
-engine.load(QUrl::fromLocalFile("main.qml"));
-```
-
-### Option B: compiled QML module (CMake)
-
-`Quilt/CMakeLists.txt` builds the modules with `qt_add_qml_module`. QML is precompiled by qmlcachegen and the files are embedded in your binary.
+`Quilt/CMakeLists.txt` builds the modules with `qt_add_qml_module`, as static libraries by default. QML is precompiled by qmlcachegen and the files are embedded in your binary.
 
 ```cmake
-find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 ShaderTools)
 qt_standard_project_setup(REQUIRES 6.8)
 
 add_subdirectory(third_party/Quilt Quilt)    # wherever you copied it
+add_subdirectory(third_party/Quilt/themes QuiltThemes)   # optional: the bundled themes (Quilt::Themes)
 
 qt_add_executable(myapp main.cpp)
 qt_add_qml_module(myapp URI MyApp QML_FILES Main.qml)
 target_link_libraries(myapp PRIVATE Qt6::Quick Quilt::Quilt)
 ```
 
-`Quilt::Quilt` is every module. To compile in less, link only what you import: `Quilt::Docking` (`import Quilt`), `Quilt::Controls`, `Quilt::Params` or `Quilt::Style`. Linking the target registers its modules with the QML engine, so `main.cpp` needs nothing Quilt-specific:
+`Quilt::Quilt` is every module; add `Quilt::Themes` for the bundled themes. To compile in less, link only what you import: `Quilt::Docking` (`import Quilt`), `Quilt::Controls`, `Quilt::Params` or `Quilt::Style`. Linking the target registers its modules with the QML engine, so `main.cpp` needs nothing Quilt-specific:
 
 ```cpp
 int main(int argc, char *argv[])
@@ -86,6 +69,26 @@ int main(int argc, char *argv[])
 ```
 
 `examples/cpp-host/` is a complete, buildable version of this setup, with a C++ object edited by Quilt's controls. Name the build directory `Quilt` (the second argument of `add_subdirectory`), or Qt's QML tooling warns that the module's output directory doesn't match its name.
+
+
+### Option B: plugins on an import path
+
+Quilt's top-level `CMakeLists.txt` builds every module (and `themes/`, when present) as loadable plugins in one folder:
+
+```sh
+cmake -S path/to/quilt -B build/quilt -G Ninja && cmake --build build/quilt
+qml6 -I build/quilt/qml main.qml
+```
+
+From C++, add that folder to the engine's import path:
+
+```cpp
+QQmlApplicationEngine engine;
+engine.addImportPath(QStringLiteral("path/to/build/quilt/qml"));
+engine.load(QUrl::fromLocalFile("main.qml"));
+```
+
+This is how Quilt's own examples and tests run. Quilt's QML is compiled into the plugins, so a change to it needs `cmake --build` again.
 
 ## 2. Your first dock layout
 

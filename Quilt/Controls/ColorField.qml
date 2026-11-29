@@ -19,6 +19,9 @@ import "ColorUtil.js" as ColorUtil
 T.Control {
     id: control
 
+    // The theme this control draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     property color value: "#000000"
     property bool alpha: true               // the colour has opacity
     property var swatches: []               // your palette, offered in the picker
@@ -88,7 +91,7 @@ T.Control {
     }
 
     implicitWidth: 140
-    implicitHeight: Theme.controlHeight
+    implicitHeight: control.theme.metrics.controlHeight
     opacity: enabled ? 1 : 0.4
 
     Accessible.role: Accessible.ColorChooser
@@ -99,6 +102,7 @@ T.Control {
     onValueChanged: if (_picker) _picker.sync(value)
 
     background: FieldFrame {
+        theme: control.theme
         hovered: hover.hovered
         focused: hex.activeFocus || opacityField.focused
         invalid: edit.invalid
@@ -126,11 +130,12 @@ T.Control {
             }
             Rectangle {
                 anchors.fill: parent
-                radius: Theme.innerRadius
-                color: edit.mixed ? Theme.controlFill : control._color
+                radius: control.theme.metrics.innerRadius
+                color: edit.mixed ? control.theme.palette.controlFill : control._color
                 border.width: 1
-                border.color: Theme.alpha(Theme.text, swatchHover.hovered && !control._locked ? 0.5 : 0.12)
+                border.color: Theme.alpha(control.theme.palette.text, swatchHover.hovered && !control._locked ? 0.5 : 0.12)
                 Icon {
+                    theme: control.theme
                     anchors.centerIn: parent
                     visible: edit.mixed
                     name: "dash"
@@ -151,7 +156,7 @@ T.Control {
             readOnly: control._locked
             paramState: edit.state
             text: ColorUtil.toHex(control._color, false)
-            font.family: Theme.fontFamilyValue
+            font.family: control.theme.type.fontFamilyValue
             font.features: ({ "tnum": 1 })
             // What can't be read as a colour is dropped: the field goes back
             // to showing the colour it has.

@@ -1,26 +1,26 @@
+pragma ComponentBehavior: Bound
 import QtQuick
-// Qt Quick Templates: the behaviour-only base types of Qt's controls.
-// `as T` imports them under the prefix T (T.Overlay, T.Control, ...).
 import QtQuick.Templates as T
+import Quilt.Style
 
-// The theme's `overlay` painter, over everything in a window, popups
-// included: scanlines, grain, a vignette. It never takes input. Declare
-// one in a window that isn't a Quilt ApplicationWindow (which has its own):
+// A layer over everything in a window, for a theme whose Look styles
+// `overlay` (scanlines, grain). Never takes input. ApplicationWindow and
+// DockWindow put one in each window; a window of your own can too:
 //
 //     Window { WindowOverlay { } }
-//
-// A Loader creates its `sourceComponent` only while `active` is true. So
-// without an overlay painter in the theme, nothing at all is created here.
 Loader {
-    // Re-parent into the window's overlay layer: the layer popups live in, which
-    // sits above all normal content.
+    id: overlay
+
+    // The theme this overlay draws in: the ThemeScope it sits in.
+    readonly property ThemeInstance theme: ThemeScope.instance
+
     parent: T.Overlay.overlay
     anchors.fill: parent
     z: 1e6   // above everything else in that layer
-    active: Theme.skins.overlay !== null
+    active: !!overlay.theme && overlay.theme.look.overlay !== null
     enabled: false   // never receives mouse or keyboard input
-    sourceComponent: Surface {
-        slot: "overlay"
-        color: "transparent"
+    sourceComponent: Part {
+        kind: Part.Overlay
+        theme: overlay.theme
     }
 }

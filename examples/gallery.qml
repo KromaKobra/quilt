@@ -1,9 +1,13 @@
 pragma ComponentBehavior: Bound
 
-// Every Quilt control, in every state, without any docking. Run from the
-// repository root:
+// Every Quilt control, in every state, without any docking. Build Quilt,
+// then run from the repository root:
 //
-//     qml6 -I . examples/gallery.qml
+//     cmake -S . -B build/quilt && cmake --build build/quilt
+//     qml6 -I build/quilt/qml examples/gallery.qml
+//
+// View › Theme lists Quilt's own theme and, when the themes/ submodule is
+// built, the bundled ones (Quilt.Themes).
 //
 // The left column is an Inspector built by hand. The right column holds the
 // controls that live outside a property grid.
@@ -47,6 +51,7 @@ ApplicationWindow {
         property string notes: "Drag a number sideways to change it.\nClick it to type. Arithmetic works: 2*pi, +=10."
     }
 
+
     // The window's title bar, with menus. Checkable Actions are bound to the
     // theme's state, so their ticks always show the truth.
     menuBar: TitleBar {
@@ -56,27 +61,44 @@ ApplicationWindow {
         }
         Menu {
             title: "View"
-            Action { text: "Dark theme"; checkable: true; checked: Theme.dark; onTriggered: Theme.dark = !Theme.dark }
-            Action { text: "High contrast"; checkable: true; checked: Theme.controlBorder.a > 0
-                     // "High contrast": an outline around every control (Theme.controlBorder);
-                     // `.a` is the colour's opacity, so `a > 0` means "an outline is set".
-                     onTriggered: Theme.controlBorder = Theme.controlBorder.a > 0 ? "transparent" : Theme.textTertiary }
+            Menu {
+                id: themeMenu
+                title: "Theme"
+                // One checkable item per theme. An Instantiator makes an object
+                // per model entry; each is added to the menu as it is made.
+                Instantiator {
+                    model: Theme.available
+                    delegate: Action {
+                        required property var modelData
+                        text: modelData.name
+                        checkable: true
+                        checked: Theme.spec === modelData
+                        onTriggered: Theme.spec = modelData
+                    }
+                    onObjectAdded: (index, object) => themeMenu.insertAction(index, object as Action)
+                }
+            }
+            Action { text: "Dark theme"; checkable: true; checked: Theme.instance.dark; onTriggered: Theme.dark = !Theme.dark }
+            // "High contrast": an outline around every control (the palette's
+            // controlBorder role), as an override on whatever the theme says.
+            Action { text: "High contrast"; checkable: true; checked: Theme.overrides.controlBorder !== undefined
+                     onTriggered: Theme.overrides = checked ? ({ controlBorder: Theme.palette.textTertiary }) : ({}) }
             MenuSeparator { }
             Action { text: "No motion"; checkable: true; checked: Theme.reduceMotion; onTriggered: Theme.reduceMotion = !Theme.reduceMotion }
         }
     }
 
-    // Two columns side by side: the inspector (left) and the rest (right).
+    // Two columns side by side: the inspector (left) and the rest (right),
+    // each on a panel (Part.Panel), as a docked panel would be.
     Row {
-        anchors { fill: parent; margins: Theme.gap }
-        spacing: Theme.gap
+        anchors { fill: parent; margins: Theme.metrics.gap }
+        spacing: Theme.metrics.gap
 
-        // The left column: a panel-coloured rectangle holding an Inspector.
-        Rectangle {
+        // The left column: a panel holding an Inspector.
+        Part {
             width: 340
             height: parent.height
-            radius: Theme.radius
-            color: Theme.surface
+            kind: Part.Panel
 
             Inspector {
                 anchors.fill: parent
@@ -187,17 +209,16 @@ ApplicationWindow {
         }
 
         // The right column: controls used outside a property grid.
-        Rectangle {
-            width: parent.width - 340 - Theme.gap
+        Part {
+            width: parent.width - 340 - Theme.metrics.gap
             height: parent.height
-            radius: Theme.radius
-            color: Theme.surface
+            kind: Part.Panel
 
             Column {
                 anchors { fill: parent; margins: 20 }
                 spacing: 18
 
-                Label { text: "Outside a property grid"; font.weight: Theme.fontWeightStrong }
+                Label { text: "Outside a property grid"; font.weight: Theme.type.fontWeightStrong }
 
                 Row {
                     spacing: 12
