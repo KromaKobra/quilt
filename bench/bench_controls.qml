@@ -7,11 +7,17 @@ import Quilt.Controls
 // What it costs to build Quilt's interface: a 300-row inspector and a
 // docking area with six tab groups. Run with ../run-bench.sh, and compare
 // the numbers before and after a change to the controls or the theme.
+//
+// A Qt Quick Test file like those in tests/, but its functions are named
+// benchmark_ instead of test_: the runner calls each one repeatedly and
+// reports how long one call takes ("msecs per iteration").
 Item {
     id: root
     width: 1200
     height: 900
 
+    // A 300-row inspector: 100 number fields, 100 toggles, 50 dropdowns and
+    // 50 colour fields, made with Repeaters.
     Component {
         id: inspector
         Inspector {
@@ -68,6 +74,7 @@ Item {
         }
     }
 
+    // A docking area with six panels, each its own tab group.
     Component {
         id: dock
         DockArea {

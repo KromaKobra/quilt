@@ -7,33 +7,60 @@ import Quilt.Style
 // group's panels are parented into (only the current one is visible). A
 // panel that can't share a group (tabbable: false) gets a plain title bar
 // instead of tabs.
+//
+// DockArea's Repeater creates one DockStack per stack in its layout tree and
+// hands it two things: `stackId` (which stack of the tree it shows) and
+// `area` (the DockArea). Everything else it works out from those: its
+// rectangle from area.geometry, its tabs from area.stackInfo().
+//
+// Layout of one DockStack:
+//
+//     ┌─ strip (style.tabHeight tall) ──────────────────────────────┐
+//     │ [Tab A] [Tab B]  ← tabScroll/tabRow     ⧉ □   ← buttons      │
+//     ├──────────────────────────────────────────────────────────────┤
+//     │ host: the current panel is parented in here                  │
+//     └──────────────────────────────────────────────────────────────┘
 Item {
     id: stack
 
+    // `required property`: the Repeater (in DockArea) sets these on creation.
     required property string stackId
     required property var area
 
+    // Short names for things read often below.
     readonly property DockStyle style: area.style
     readonly property var manager: area.manager
+    // This stack's panels and current tab, re-read whenever the area's layout
+    // changes (passing area.revision makes the binding depend on it).
     readonly property var info: area.stackInfo(stackId, area.revision)
     readonly property string currentId: info ? info.current : ""
     readonly property var currentPanel: manager ? manager.panel(currentId) : null
     readonly property int currentIndex: panelIds.indexOf(currentId)
     readonly property bool maximized: area.maximizedStackId === stackId
+    // A "solo" stack shows a non-tabbable panel: a plain title bar, no tabs.
     readonly property bool solo: !!currentPanel && !currentPanel.tabbable && panelIds.length === 1
+    // This stack's rectangle in the area (undefined while maximized elsewhere).
     readonly property var rect: area.geometry.rects[stackId]
+    // `property alias` exposes the inner `host` item under the name contentHost,
+    // so DockArea can parent panels into it.
     property alias contentHost: host
 
     // Only reassigned when the set or order of tabs changes, so switching
     // tabs never rebuilds them (and never kills a press in progress).
     property var panelIds: info ? info.panels : []
+    // Only replace panelIds when the list really differs (compared as one
+    // string), so switching tabs (which changes `info`) doesn't rebuild the tabs.
     onInfoChanged: {
         const ids = info ? info.panels : [];
         if (ids.join("\n") !== panelIds.join("\n"))
             panelIds = ids;
     }
+    // After the current tab changes, scroll the tab strip to show it.
     onCurrentIndexChanged: Qt.callLater(revealCurrent)
 
+    // Position and size come straight from the area's layout. The Behaviors
+    // animate moves, but only during the short window after a layout change
+    // (area._animate), never while a split line is being dragged.
     visible: rect !== undefined
     x: rect ? rect.x : 0
     y: rect ? rect.y : 0
@@ -44,12 +71,15 @@ Item {
     Behavior on width { enabled: stack.area._animate; NumberAnimation { duration: stack.style.animationDuration; easing.type: stack.style.easing } }
     Behavior on height { enabled: stack.area._animate; NumberAnimation { duration: stack.style.animationDuration; easing.type: stack.style.easing } }
 
+    // Makes a tab current (and its panel the active one).
     function select(panelId) {
         area.setCurrent(panelId);
     }
 
-    // Insertion index for a drop at x (stack coordinates) over the tab bar.
+    // Insertion index for a drop at x (stack coordinates) over the tab bar:
+    // before the first tab whose middle is right of x. Used by Tree.hitTest.
     function tabIndexAt(x) {
+        // Convert to the tab row's coordinates (it may be scrolled).
         const cx = x - tabScroll.x + tabScroll.contentX;
         for (let i = 0; i < tabs.count; ++i) {
             const t = tabs.itemAt(i);
@@ -70,6 +100,7 @@ Item {
         return tabScroll.x - tabScroll.contentX + (last ? t.x + t.width : t.x);
     }
 
+    // Scrolls the tab strip so the current tab is fully visible.
     function revealCurrent() {
         const t = tabs.itemAt(currentIndex);
         if (!t)
@@ -81,9 +112,14 @@ Item {
     }
 
     // Snapshot the content as the drag image, then run the platform drag.
+    // `handler` is the DragHandler that started it. The snapshot is taken
+    // asynchronously (grabToImage calls back when ready); if the user let go in
+    // the meantime (handler no longer active), no drag is started.
     function beginTabDrag(p, handler) {
         if (!p || !p.movable || !manager || manager.dragPanel)
             return;
+        // Scale the snapshot down to at most 240 x 180 (KWin refuses drag images
+        // over 250 x 250), never up.
         const scale = Math.min(1, 240 / Math.max(1, host.width), 180 / Math.max(1, host.height));
         const size = Qt.size(Math.max(1, Math.round(host.width * scale)),
                              Math.max(1, Math.round(host.height * scale)));
@@ -95,10 +131,13 @@ Item {
             runDrag(p, "");
     }
 
+    // Starts the platform drag; area.startDrag() returns when it is over.
     function runDrag(p, imageUrl) {
         area.startDrag(p, imageUrl, Qt.point(12, 12));
         // The platform drag consumed the release; briefly disable the tab
         // drag handlers so they don't stay stuck in the active state.
+        // Setting this true then false disables and re-enables every tab's
+        // DragHandler (their `enabled` reads _resetDrag), which resets them.
         _resetDrag = true;
         _resetDrag = false;
     }
@@ -107,7 +146,7 @@ Item {
 
     // ---------------------------------------------------------------------
     //  Background: the tab strip and the content are one surface, parted by
-    //  a hairline.
+    //  a hairline. A Surface (Quilt.Style) so a theme can redraw the panel.
 
     Surface {
         id: chrome
@@ -123,6 +162,9 @@ Item {
         color: "transparent"                    // drawn by the parts below, or by the painter
         border.width: 0
 
+        // Quilt's own drawing, in three pieces: the strip's background (rounded
+        // at the top), the content's background (rounded at the bottom), and the
+        // hairline between them. Hidden when a theme's painter draws the panel.
         Rectangle {
             visible: !chrome.skinned
             anchors { left: parent.left; right: parent.right; top: parent.top }
@@ -147,15 +189,20 @@ Item {
     }
 
     // ---------------------------------------------------------------------
-    //  Tab strip
+    //  Tab strip: the tabs (or a solo panel's title bar) and the panel buttons
 
     Item {
         id: strip
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: stack.style.tabHeight
 
+        // A HoverHandler reports whether the pointer is over its parent (`hovered`);
+        // it never takes clicks. Here it reveals the panel buttons.
         HoverHandler { id: stripHover }
 
+        // A Flickable is a scrollable view of a larger content item. Tabs that don't
+        // fit scroll sideways (by wheel only: `interactive: false` turns off
+        // dragging, because dragging a tab must move the tab).
         Flickable {
             id: tabScroll
             anchors { left: parent.left; right: buttons.visible ? buttons.left : parent.right; top: parent.top; leftMargin: 2 }
@@ -167,6 +214,8 @@ Item {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            // Wheel over the tabs scrolls them sideways. angleDelta is in eighths of a
+            // degree; a normal wheel notch is 120. Clamped to the content's ends.
             WheelHandler {
                 onWheel: event => {
                     const d = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
@@ -175,10 +224,13 @@ Item {
                 }
             }
 
+            // A Row lays its children out left to right.
             Row {
                 id: tabRow
                 height: tabScroll.height
 
+                // One tab per panel id. With a list of strings as the model, each delegate
+                // gets its string as `modelData`.
                 Repeater {
                     id: tabs
                     model: stack.panelIds
@@ -189,22 +241,25 @@ Item {
                     delegate: Item {
                         id: tab
                         required property string modelData
+                        // The DockPanel this tab stands for.
                         readonly property var panel: stack.manager ? stack.manager.panel(modelData) : null
                         readonly property bool current: stack.currentId === modelData
-                        readonly property bool active: current && !!stack.manager && stack.manager.activePanel === panel
-                        readonly property bool hasIcon: !!panel && panel.icon.toString() !== ""
-                        readonly property real inset: 10
+                        readonly property bool active: current && !!stack.manager && stack.manager.activePanel === panel   // current, and its panel holds the focus
+                        readonly property bool hasIcon: !!panel && panel.icon.toString() !== ""   // the panel has an icon url set
+                        readonly property real inset: 10   // space from each side of the tab to its title
 
                         // Sized for the heavier weight, so selecting a tab never
                         // moves its neighbours.
                         width: Math.min(220, Math.max(40, Math.ceil(measure.implicitWidth) + (hasIcon ? 20 : 0) + 2 * inset))
                         height: tabRow.height
 
+                        // Accessibility: screen readers announce this item as a tab with this name.
                         Accessible.role: Accessible.PageTab
                         Accessible.name: label.text
                         Accessible.selected: current
                         Accessible.onPressAction: stack.select(modelData)
 
+                        // An invisible copy of the title in the heavier weight, only for measuring.
                         Text {
                             id: measure
                             visible: false
@@ -217,6 +272,7 @@ Item {
                             renderType: stack.style.textRenderType
                         }
 
+                        // The panel's icon. sourceSize: decode it at 28 px (sharp on 2x screens).
                         Image {
                             id: icon
                             visible: tab.hasIcon
@@ -229,6 +285,7 @@ Item {
                             opacity: tab.current || tabHover.hovered ? 1 : 0.7
                         }
 
+                        // The title.
                         Text {
                             id: label
                             anchors {
@@ -249,6 +306,7 @@ Item {
                             renderType: stack.style.textRenderType
                         }
 
+                        // The underline (see Quilt/Style/TabFace.qml).
                         TabFace {
                             anchors.fill: parent
                             current: tab.current
@@ -274,19 +332,26 @@ Item {
                             onClicked: tab.panel.close()
                         }
 
+                        // The pointer handlers below each react to one gesture on the tab. Several
+                        // handlers can sit on one item; each picks its own buttons and gestures.
                         HoverHandler { id: tabHover }
 
+                        // Left button: a press selects the tab; a double-click maximizes. With
+                        // gesturePolicy DragThreshold, the tap is abandoned once the pointer moves
+                        // past the drag threshold, so the DragHandler below takes over.
                         TapHandler {
                             gesturePolicy: TapHandler.DragThreshold
                             onPressedChanged: if (pressed) stack.select(tab.modelData)
                             onDoubleTapped: stack.manager.toggleMaximized(tab.modelData)
                         }
 
+                        // Middle-click closes.
                         TapHandler {
                             acceptedButtons: Qt.MiddleButton
                             onTapped: if (tab.panel && tab.panel.closable) tab.panel.close()
                         }
 
+                        // Right-click opens the tab menu at the pointer.
                         TapHandler {
                             acceptedButtons: Qt.RightButton
                             onTapped: (eventPoint) => {
@@ -295,6 +360,8 @@ Item {
                             }
                         }
 
+                        // Dragging the tab starts a panel drag. `target: null` means the handler
+                        // doesn't move anything itself; it only reports that a drag started.
                         DragHandler {
                             id: tabDrag
                             target: null
@@ -341,6 +408,7 @@ Item {
                 renderType: stack.style.textRenderType
             }
 
+            // The same gestures as a tab (see above).
             TapHandler {
                 gesturePolicy: TapHandler.DragThreshold
                 onPressedChanged: if (pressed) stack.select(stack.currentId)
@@ -376,9 +444,13 @@ Item {
             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
             spacing: 2
             visible: stack.width >= 150         // narrow stacks give the room to their tabs
+            // Fades in and out with the hover, instead of `visible`, so their room
+            // stays reserved.
             opacity: !stack.style.buttonsOnHover || stripHover.hovered || stack.maximized ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.durationFast } }
 
+            // Pop out: only for a floatable panel, and not for the only panel of a
+            // pop-out (it is already in its own window).
             IconButton {
                 style: stack.style
                 glyph: "popout"
@@ -387,6 +459,7 @@ Item {
                          && (stack.area.isMain || stack.area.panelCount > 1)
                 onClicked: stack.manager.popOut(stack.currentId)
             }
+            // Maximize / restore: only useful when there is more than one group.
             IconButton {
                 style: stack.style
                 glyph: stack.maximized ? "restore" : "maximize"
@@ -394,6 +467,7 @@ Item {
                 visible: stack.maximized || stack.area.stackCount > 1
                 onClicked: stack.manager.toggleMaximized(stack.currentId)
             }
+            // Close: a tabbed panel has a close button on its tab; a solo one here.
             IconButton {
                 style: stack.style
                 glyph: "close"
@@ -405,19 +479,23 @@ Item {
     }
 
     // ---------------------------------------------------------------------
-    //  Content
+    //  Content: the item panels are parented into (see DockArea._placePanels)
 
     Item {
         id: host
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: strip.bottom }
+        // `clip: true`: content can't draw outside the panel.
         clip: true
     }
 
     // Panel content is clipped to a rectangle. These two pieces, in the
     // colour behind the panels, round off its bottom corners. They are not
     // drawn when that colour is see-through.
+    // `a === 1` checks the colour is fully opaque.
     Repeater {
         model: stack.style.radius > 0 && stack.style.background.a === 1 ? 2 : 0
+        // A Shape drawing a quarter-circle "corner cap" in the background colour.
+        // The second copy is mirrored (xScale: -1) for the right-hand corner.
         delegate: Shape {
             id: cap
             required property int index
@@ -455,10 +533,12 @@ Item {
     }
 
     // The tab's context menu, made the first time it is asked for: most tab
-    // groups never need one.
+    // groups never need one. One menu per stack, re-pointed at the right panel
+    // each time it opens.
     property Menu _tabMenu: null
     function openTabMenu(panelId: string, item: Item, at: point) {
         if (!_tabMenu)
+            // `x as Menu` is a cast: x typed as a Menu (or null if it isn't one).
             _tabMenu = tabMenuComponent.createObject(stack) as Menu;
         (_tabMenu as TabMenu).panelId = panelId;
         _tabMenu.popup(item, at.x, at.y);
@@ -466,6 +546,8 @@ Item {
 
     Component { id: tabMenuComponent; TabMenu { } }
 
+    // `component TabMenu: Menu { ... }` defines an *inline component*: a small
+    // type that exists only inside this file, used like any other type.
     component TabMenu: Menu {
         id: tabMenu
         property string panelId
@@ -490,6 +572,8 @@ Item {
         }
     }
 
+    // A small square button for the tab strip (pop out, maximize, close). Also
+    // an inline component; it reads colours from the docking `style`.
     component IconButton: Item {
         id: button
         required property DockStyle style
@@ -498,6 +582,7 @@ Item {
         property real size: 20
         property color backdrop: "transparent"  // hides what the button sits over
         readonly property bool skinned: Theme.skins.button !== null
+        // A signal: whoever uses the button reacts with `onClicked: ...`.
         signal clicked()
 
         width: size
@@ -507,11 +592,13 @@ Item {
         Accessible.name: tip
         Accessible.onPressAction: clicked()
 
+        // A backdrop that hides what the button sits over (the end of a tab title).
         Rectangle {
             anchors.fill: parent
             radius: Theme.controlRadius
             color: button.skinned ? "transparent" : button.backdrop
         }
+        // The hover highlight: a Face (Quilt.Style) so a theme can redraw it.
         Face {
             anchors.fill: parent
             role: Face.Tool

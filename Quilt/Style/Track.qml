@@ -5,6 +5,9 @@ import "Paint.js" as Paint
 // `position`. `inset` keeps the fill's end under the centre of a thumb that
 // can't leave the groove. With `indeterminate` a short run of fill sweeps
 // along it instead. A theme redraws it with `skins.track`. Provisional.
+//
+// Used by Slider and ProgressBar. This is a *host* (see Paint.js): a theme
+// can redraw it.
 Rectangle {
     id: track
 
@@ -18,11 +21,14 @@ Rectangle {
     property bool hovered: false
     property bool pressed: false
 
+    // The track's long side, in pixels.
     readonly property real length: horizontal ? width : height
     // Pixels of fill from the start. Override it to round.
     property real fillLength: inset + position * (length - 2 * inset)
+    // For a progress bar, the fill glides to each new value instead of jumping.
     Behavior on fillLength { enabled: track.animated; NumberAnimation { duration: Theme.duration; easing.type: Theme.easing } }
 
+    // Colours: the groove, and the filled part.
     readonly property color fill: Theme.controlFill
     readonly property color ink: driven ? Theme.driven : Theme.accent       // the filled part
 
@@ -32,10 +38,13 @@ Rectangle {
     radius: Math.min(width, height) / 2
     color: skinned ? "transparent" : fill
 
+    // The painter, created on demand (see Paint.js).
     property Item _painted: null
     onPainterChanged: Paint.apply(track, painter)
     Component.onCompleted: if (painter) Paint.apply(track, painter)
 
+    // The filled part, from the start of the track. A vertical track fills from
+    // the bottom up, so the fill sits at the bottom (y = height - fill).
     Rectangle {
         visible: !track.mixed && !track.indeterminate && !track.skinned
         y: track.horizontal ? 0 : track.height - height
@@ -45,6 +54,8 @@ Rectangle {
         color: track.ink
     }
 
+    // Indeterminate mode: a short bar that sweeps along the track forever.
+    // `clip: true` hides the parts of it outside the track.
     Item {
         anchors.fill: parent
         clip: true
@@ -56,6 +67,8 @@ Rectangle {
             radius: height / 2
             color: track.ink
             // On the render thread: it keeps moving while the application is busy.
+            // `XAnimator on x` animates the runner's x. An *Animator* (unlike a plain
+            // NumberAnimation) runs on Qt's render thread.
             XAnimator on x {
                 running: track.indeterminate && track.visible && !track.skinned
                 from: -runner.width

@@ -4,15 +4,21 @@ import Quilt.Controls
 
 // The expression evaluator behind number fields and Quilt.Params. Pure
 // functions: no window needed.
+//
+// No window here: the root is the TestCase itself, and each test calls
+// the Expression singleton directly. Every function whose name starts
+// with test_ is run; compare() and verify() check results.
 TestCase {
     name: "Expression"
 
+    // The result of evaluating `text`, or a test failure if it doesn't evaluate.
     function value(text, options) {
         const r = Expression.evaluate(text, options);
         verify(r.ok, text + ": " + r.error);
         return r.value;
     }
 
+    // The error message for `text`, or a test failure if it evaluates.
     function error(text, options) {
         const r = Expression.evaluate(text, options);
         verify(!r.ok, text + " should fail, got " + r.value);

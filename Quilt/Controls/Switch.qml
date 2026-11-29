@@ -6,9 +6,14 @@ import Quilt.Style
 // property use a CheckBox.
 //
 //     Switch { checked: fx.enabled; onEdited: v => fx.enabled = v }
+//
+// Built on T.Switch (Qt's template, which also lets the thumb be dragged).
+// The track and thumb are drawn by SwitchIndicator (Quilt.Style).
 T.Switch {
     id: control
 
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -18,6 +23,7 @@ T.Switch {
     property bool acceptsExpressions: false
     readonly property bool modified: edit.modified
 
+    // The edit transaction (see ValueEdit.qml).
     signal editStarted()
     signal edited(bool value)
     signal editFinished(bool committed)
@@ -25,6 +31,7 @@ T.Switch {
 
     function reset() { edit.reset(); }
     function setExpression(text: string) { edit.setExpression(text); }  // "" removes it
+    // What clicking the row label does: toggle.
     function activate() {
         control.forceActiveFocus(Qt.MouseFocusReason);
         if (!edit.readOnly && !edit.driven)
@@ -52,6 +59,7 @@ T.Switch {
     // it, then show whatever the application made of it.
     onToggled: {
         if (edit.readOnly || edit.driven)
+            // Not allowed to change: put the switch back where it was.
             edit.restore(!control.checked);
         else
             edit.instant(control.checked);
@@ -68,6 +76,8 @@ T.Switch {
         hovered: control.hovered
         pressed: control.down
         focused: control.visualFocus
+        // `visualPosition` is where the template says the thumb is (0..1), which
+        // follows the pointer while the thumb is dragged.
         position: control.visualPosition
     }
 
@@ -84,5 +94,6 @@ T.Switch {
 
     Tip { text: edit.message; shown: control.hovered; pressed: control.down }
 
+    // The value plumbing (see ValueEdit.qml); here it edits `checked`.
     ValueEdit { id: edit; owner: control; name: "checked"; fallback: false }
 }

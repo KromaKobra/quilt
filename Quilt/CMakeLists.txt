@@ -11,8 +11,13 @@
 #   Quilt::Params     import Quilt.Params     (brings Quilt.Controls)
 #   Quilt::Style      import Quilt.Style
 
+# How the build is laid out: each module (Style, Controls, Params, and
+# docking here) is a static library made by qt_add_qml_module. The INTERFACE
+# libraries at the bottom are the names an app links against (Quilt::Quilt
+# and friends); each pulls in its module and the modules it imports.
 cmake_minimum_required(VERSION 3.21)
 
+# Quilt needs Qt 6.8+ with Qt Quick and Qt Quick Controls.
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
 
 if(QT_KNOWN_POLICY_QTP0001)
@@ -26,6 +31,7 @@ add_subdirectory(Style)
 add_subdirectory(Controls)
 add_subdirectory(Params)
 
+# Docking's internal types (as `internal` in Quilt/qmldir).
 set_source_files_properties(DockManager.qml DockStack.qml SplitHandles.qml
     PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
 
@@ -66,6 +72,7 @@ add_library(quilt_params INTERFACE)
 target_link_libraries(quilt_params INTERFACE quiltparamsplugin quilt_controls)
 add_library(Quilt::Params ALIAS quilt_params)
 
+# Everything.
 add_library(quilt_all INTERFACE)
 target_link_libraries(quilt_all INTERFACE quilt_docking quilt_controls quilt_params)
 add_library(Quilt::Quilt ALIAS quilt_all)

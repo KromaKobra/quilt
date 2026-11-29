@@ -11,17 +11,26 @@ import QtQuick
 // Dragging moves the whole line the handle belongs to; with Ctrl held at the
 // press only the segment under the cursor moves. While Ctrl is up the line
 // snaps onto handles it is about to continue.
+//
+// How it works: a HoverHandler follows the pointer and asks the area which
+// handle (if any) is under it, to set the cursor and the highlight. A
+// DragHandler starts and follows the drag, calling area.beginResize(),
+// area.resize() and area.endResize() (in DockArea.qml), which do the work.
 Item {
     id: handles
 
+    // `required`: DockArea sets this when it declares the SplitHandles.
     required property var area
 
-    property string hoverKey: ""
-    property point hoverPos
-    property bool hoverIndependent: false
+    property string hoverKey: ""   // the handle under the pointer ("splitId:i"), or "" if none
+    property point hoverPos   // where the pointer is, in the area's coordinates
+    property bool hoverIndependent: false   // Ctrl is held: highlight only one segment
 
+    // The hovered handle's rectangle and direction, or undefined.
     readonly property var hovered: hoverKey ? area.geometry.handles[hoverKey] : undefined
     readonly property bool dragHorizontal: area._resizeState ? area._resizeState.horizontal : true
+    // Left-right arrows over a vertical line (a row's handle), up-down arrows
+    // over a horizontal one; during a drag, whatever the drag started as.
     readonly property int cursor: (area.resizing ? dragHorizontal : (!hovered || hovered.horizontal))
                                   ? Qt.SplitHCursor : Qt.SplitVCursor
 
@@ -37,6 +46,7 @@ Item {
         return area.handleHighlight(hoverKey, hoverIndependent, hoverPos.x, hoverPos.y);
     }
 
+    // Re-reads the pointer position and Ctrl key, and which handle is under it.
     function updateHover() {
         const p = hover.point.position;
         hoverPos = p;
@@ -44,12 +54,18 @@ Item {
         hoverKey = hover.hovered ? area.handleAt(p.x, p.y) : "";
     }
 
+    // containmentMask decides which points count as "inside" this item for
+    // pointer events. Any object with a `contains(point)` function works. Only
+    // points over a handle count, so this full-size item, which sits above the
+    // panels, lets every other click through to them.
     containmentMask: QtObject {
         function contains(point: point): bool {
             return handles.area.handleAt(point.x, point.y) !== "";
         }
     }
 
+    // Draws the highlighted lines: a 2 px accent bar along each one, fainter
+    // while hovering, stronger while dragging.
     Repeater {
         model: handles.lines
         delegate: Rectangle {
@@ -66,6 +82,7 @@ Item {
         }
     }
 
+    // Hover: cursor shape and highlight.
     HoverHandler {
         id: hover
         cursorShape: handles.cursor
@@ -73,25 +90,30 @@ Item {
         onHoveredChanged: handles.updateHover()
     }
 
+    // Drag: resize. `target: null` so the handler moves nothing itself; it only
+    // reports the pointer (`centroid`) and whether a drag is active.
     DragHandler {
         id: drag
         target: null
-        dragThreshold: 2
+        dragThreshold: 2   // pixels before a press becomes a drag
         cursorShape: handles.cursor
         onActiveChanged: {
             if (active) {
                 const p = centroid.pressPosition;
+                // Ctrl held at the press: move one segment only (independent).
                 if (handles.area.beginResize(p.x, p.y, (centroid.modifiers & Qt.ControlModifier) !== 0))
                     handles.follow();           // the move that crossed the threshold counts too
             } else {
                 handles.area.endResize();
             }
         }
+        // Every pointer move during the drag.
         onCentroidChanged: if (active) handles.follow()
     }
 
     // This item never moves, so the pointer's offset from the press point is
-    // the drag distance (activeTranslation skips the activating move).
+    // the drag distance (activeTranslation skips the activating move). Snapping
+    // is on unless Ctrl is held.
     function follow() {
         const c = drag.centroid;
         area.resize(Qt.point(c.position.x - c.pressPosition.x, c.position.y - c.pressPosition.y),

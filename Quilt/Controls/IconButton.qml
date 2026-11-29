@@ -6,13 +6,15 @@ import Quilt.Style
 // it a `tip`:
 //
 //     IconButton { iconName: "reset"; tip: "Reset view"; onClicked: view.reset() }
+//
+// Built on T.AbstractButton (Qt's button template with no text layout).
 T.AbstractButton {
     id: control
 
-    property string iconName
+    property string iconName                    // one of Icon's names (see Quilt/Style/Icon.qml)
     property string iconPath                    // or your own 12 x 12 path data
-    property string tip
-    property color color: Theme.textSecondary
+    property string tip                         // tooltip text, also the screen-reader name
+    property color color: Theme.textSecondary   // the glyph's colour at rest
 
     implicitWidth: Theme.controlHeight
     implicitHeight: Theme.controlHeight
@@ -25,6 +27,7 @@ T.AbstractButton {
     onToggled: Qt.callLater(rebind.refresh)
     Rebind { id: rebind; target: control; property: "checked" }
 
+    // Sinks by Theme.pressTravel while pressed (most themes: 0, no movement).
     Translate { id: travel; y: control.down ? Theme.pressTravel : 0 }
 
     contentItem: Item {
@@ -33,6 +36,7 @@ T.AbstractButton {
             anchors.centerIn: parent
             name: control.iconName
             path: control.iconPath
+            // Checked: accent colour; hovered or pressed: full text colour.
             color: control.checked ? Theme.accent
                  : control.hovered || control.down ? Theme.text : control.color
         }

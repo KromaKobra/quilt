@@ -5,14 +5,20 @@ import Quilt.Style
 // A push button. Qt's Button API, plus:
 //   primary   the one main action of a view; drawn in the accent colour
 //   iconName  an Icon name shown before the text
+//
+// Built on T.Button (Qt's template: clicked(), pressed/down, checkable,
+// keyboard activation, accessibility). Quilt supplies the look: a Face
+// background and a content row of an optional Icon and the text.
 T.Button {
     id: control
 
     property bool primary: false
     property string iconName
 
+    // The colour of the label and icon.
     readonly property color _ink: !enabled ? Theme.textTertiary : primary ? Theme.accentInk : Theme.text
 
+    // The standard template sizing rule (see Quilt/Style/Menu.qml).
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
     implicitHeight: Theme.controlHeight
 
@@ -31,6 +37,8 @@ T.Button {
 
     // Pressed, the face and its label sink (Theme.pressTravel); what
     // takes the click stays put.
+    // A Translate is a transform that shifts an item; both the background and
+    // the content use this one, so they sink together.
     Translate { id: travel; y: control.down ? Theme.pressTravel : 0 }
 
     contentItem: Item {
@@ -50,6 +58,7 @@ T.Button {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: text !== ""
+                // "&Save" marks a mnemonic letter; show it without the &.
                 text: control.text.replace(/&(.)/g, "$1")
                 font: control.font
                 renderType: Theme.textRenderType

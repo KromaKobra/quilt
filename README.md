@@ -93,16 +93,24 @@ The `qml` runtime may be called `qml6` or `qml`, or it may only exist in Qt's bi
 
 ## Documentation
 
+**Start at [docs/README.md](docs/README.md)**: it explains Quilt in plain words and suggests what to read for what you want to do.
+
 | Document | What it covers |
 |---|---|
+| [Getting started](docs/getting-started.md) | A line-by-line walk through `examples/minimal.qml`: your first window, panels and inspector |
 | [Docking guide](docs/integration.md) | Adding Quilt to your app; panels, layouts, restrictions, persistence, pop-out windows, styling; docking API reference |
 | [Controls guide](docs/controls-guide.md) | Controls, the property grid, undo, parameter states and objects, the generated inspector, `Quilt.Params`, the title bar, theming; controls API reference |
-| [Architecture](docs/architecture.md) | How it works: the layout tree, re-parenting, drag and drop, windows, persistence, the value plumbing, the parameter engine |
 | [Trying themes and layouts](docs/try-themes-and-layouts.md) | What to run, click and edit to see Quilt in another look or another panel layout; writing a theme and its painters |
-| [Testing](docs/testing.md) | Running the QML directly, the automated tests, headless screenshots, the manual checklist |
+| [QML primer](docs/qml-primer.md) | Every piece of QML and JavaScript syntax the code uses, explained with examples from Quilt |
+| [Glossary](docs/glossary.md) | Quilt's vocabulary (stack, handle, weight, transaction, driven, painter, …) in plain words |
+| [Code tour](docs/code-tour.md) | A map of every source file, and gestures followed through the code step by step |
+| [Architecture](docs/architecture.md) | How it works: the layout tree, re-parenting, drag and drop, windows, persistence, the theme, the value plumbing, the parameter engine |
+| [Testing](docs/testing.md) | Running the QML directly, the automated tests, headless screenshots, the manual checklist, how a test file works |
 | [Scope](docs/scope.md) | What Quilt is, what it will never be, and the contracts between controls and your app |
 | [Controls design](docs/controls.md) | The interaction grammar and how each control behaves, and why |
 | [Visual design](docs/visual-design.md) | The look: rules, tokens, contrast figures |
+
+Every source file is commented for readers new to QML: a header saying what the file is and how it works, and a note on each property and function.
 
 ## Repository layout
 
@@ -120,6 +128,6 @@ Quilt/                the modules: copy this folder into your project
   CMakeLists.txt        optional: build the modules into your binary
 examples/             minimal.qml, gallery.qml, sandbox.qml, try-theme.qml, cpp-host/ (CMake + C++ app)
 tests/                QtQuick.Test suites (run headless)
-docs/                 the documentation above
+docs/                 the documentation above (start with docs/README.md)
 run-tests.sh          lint + tests
 ```

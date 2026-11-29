@@ -2,6 +2,8 @@
 
 This document explains how Quilt is put together and why. It is for people changing Quilt itself, or anyone who wants to understand its behaviour before relying on it. For using Quilt, see [integration.md](integration.md) (docking) and [controls-guide.md](controls-guide.md) (everything else).
 
+> **Reading this for the first time?** It assumes you know the vocabulary and roughly where things live. If not, read the [glossary](glossary.md) (Quilt's terms in plain words) and the [code tour](code-tour.md) (a map of every file, and step-by-step walkthroughs of drags and edits) first. The [QML primer](qml-primer.md) covers the syntax. Function names below (`mutate()`, `hitTest()`, …) can be found in the files named in [The pieces](#the-pieces); each file's header comment repeats the relevant part of this document.
+
 Quilt has four layers. Most of this document is about docking, the largest and oldest. The other three are described in [Theme, controls and parameters](#theme-controls-and-parameters).
 
 ```
@@ -20,6 +22,8 @@ Quilt.Style  ◄──  Quilt            (docking)
 6. **The application owns its data.** Controls show the application's value and hand every edit back. Quilt keeps no copy, no undo history and no object model.
 
 ## The pieces
+
+**In short:** each window has a `DockArea` that draws its own layout; one `DockManager` behind all of them knows every panel and window. (This table covers docking; the [code tour](code-tour.md#the-files-of-each-module) lists every file of the other modules too.)
 
 ```
            your main window                            a pop-out window (DockWindow)
@@ -46,6 +50,8 @@ Quilt.Style  ◄──  Quilt            (docking)
 | `DockStyle.qml`, `Dock.qml` | Theme values and enums. |
 
 ## The layout model
+
+**In short:** an area's arrangement is a tree of plain JavaScript objects. Leaves are tab groups (*stacks*), inner nodes lay their children out in a row or a column (*splits*), and each node's share of its parent is a number from 0 to 1. Every change is a pure function from one tree to the next, in `LayoutTree.js`.
 
 Each area's layout is an **n-ary tree** stored as plain JS objects:
 
@@ -94,6 +100,8 @@ A stack holding a non-tabbable panel renders a plain title bar instead of tabs (
 
 ## Rendering: a flat pass, no recursion
 
+**In short:** the tree is turned into a flat list of rectangles in one pass, and a single `Repeater` draws one tab group per rectangle. The tree itself is never turned into a tree of items.
+
 `computeLayout(root, width, height, opts)` walks the tree once and returns:
 
 - a rectangle for every node
@@ -112,6 +120,8 @@ Because the tree is plain data, bindings can't observe it. `DockArea` bumps a `r
 
 ## Panels are re-parented, never recreated
 
+**In short:** a panel is created once. Moving it anywhere, even to another window, only changes its `parent`, so its content keeps all its state.
+
 A `DockPanel` is an `Item` created once, where the developer declared it. Whenever an area's tree changes, `_placePanels()` walks its stacks and, for each panel:
 
 ```js
@@ -125,6 +135,8 @@ Items can move between windows this way: Qt Quick moves the item into the other 
 A panel that leaves every layout is **parked**: `parent = null`, invisible, with its last group remembered so `open()` can return it there. Its QObject owner never changes (the `DockArea` it was declared in), so parking and moving never destroy anything.
 
 ## Sizing
+
+**In short:** sizes come from weights, adjusted so that no panel is ever smaller than its minimum or larger than its maximum, and rounded to whole pixels.
 
 - **Limits.** `limits(node, axis)` returns the min and max extent of a subtree:
   - A stack takes the strictest limits of its panels, plus `tabHeight` vertically.
@@ -147,6 +159,8 @@ Users see lines, not tree handles. In a 2×2 grid the middle vertical line is tw
 - **Drag distance.** The item computes the drag distance itself (pointer minus press position). `DragHandler.activeTranslation` skips the move that crosses the drag threshold.
 
 ## Drag and drop
+
+**In short:** every panel drag, within a window or between windows, uses the operating system's drag-and-drop. Areas only *propose* where the panel would land while the drag runs; the manager moves the panel after the drag has finished.
 
 ### Why platform drag-and-drop
 
@@ -196,6 +210,8 @@ After a platform drag the pointer handler that started it may never see the butt
 
 ## Pop-out windows
 
+**In short:** a pop-out is an ordinary window holding a second `DockArea` that shares the main area's manager. It closes itself when emptied, and gives its panels back when the user closes it.
+
 `DockManager.createWindow()` instantiates `DockArea.windowComponent`, or by default `DockWindow.qml`. The default is loaded by URL rather than referenced as a type, because `DockArea` → `DockWindow` → `DockArea` would be a cyclic type dependency.
 
 - The window's `DockArea` gets the shared `manager`, so it registers as a secondary area.
@@ -208,6 +224,8 @@ After a platform drag the pointer handler that started it may never see the butt
   - On Wayland, the compositor decides. Quilt doesn't try to position windows there, and doesn't call `requestActivate()`.
 
 ## Persistence
+
+**In short:** a saved layout is the main tree plus each window's tree and position, as JSON. Restoring is forgiving: unknown panels are dropped and new ones are placed by their hints.
 
 `saveLayout()` produces:
 
@@ -238,18 +256,33 @@ It returns `false`, and leaves everything untouched, for unparseable input or an
 
 ### The theme
 
-`Quilt/Style/Theme.qml` is a singleton `QtObject` of tokens. Each colour is a binding on `dark` (`surface: dark ? "#1a1c20" : "#fafafb"`), so switching the theme is one assignment and everything bound to a token repaints. An application that assigns a token replaces that binding; one that wants to keep following `dark` overrides it with a `Binding` instead.
+**In short:** one shared object, `Theme`, holds every colour, size and timing. Each of its values is a binding to the current *theme spec*, so changing the spec, or `Theme.dark`, repaints everything that uses it.
 
-A singleton, because pure QML can't pass a theme down the item tree the way Qt's Material style does through attached properties. The cost is one theme per application. Docking keeps its own per-area `DockStyle`, whose defaults are bindings to the theme, so the two always match unless the application decides otherwise.
+Three types in `Quilt/Style/` make up the theme:
 
-The pieces that docking and controls both draw with live in the same module:
+| Type | Role |
+|---|---|
+| `Theme.qml` | A singleton of **tokens**. Everything reads tokens from here. Each token is bound to the current spec: `property color surface: _look().surface` |
+| `ThemeSpec.qml` | **One theme as data**: a value for every token (Quilt's own look by default; colours written `dark ? "#1a1c20" : "#fafafb"`), plus its painters |
+| `Skins.qml` | The **painter slots** of a spec: `field`, `button`, `panel`, `popup`, `check`, … each null (Quilt's own drawing) or a Component that draws that part instead |
 
-- **`Icon`** draws a path from one shared table (`Icons.js`) with a `Shape` and the curve renderer. The glyphs are 1.3 px strokes on a 12-unit grid, so they stay sharp at any scale.
+- **Switching.** `Theme.spec` is the current spec. `_look()` returns it (or Quilt's own `Theme.quilt` if the spec was destroyed), and every colour and shape token reads through it. Sizes, motion and small behaviours read through `_feel()` instead, which returns `Theme.feel` when set, so a look can be tried with another theme's feel.
+- **Dark and light.** `Theme.dark` is passed down to the spec (`_syncMode()`), whose colours then switch. A spec that has only one mode (`modes: ThemeSpec.DarkOnly` or `LightOnly`) forces `Theme.dark` instead, and the mode chosen before is restored when a two-mode spec returns.
+- **Overrides.** An application that assigns a token (`Theme.accent = "#ff8a3d"`) replaces that token's binding, so it stays put whatever the spec. A `Binding` on a token overrides it only while the `Binding` is on.
+- **Why a singleton.** Pure QML can't pass a theme down the item tree the way Qt's Material style does through attached properties. The cost is one theme per application. Docking keeps its own per-area `DockStyle`, whose defaults are bindings to the theme's tokens, so the two always match unless the application decides otherwise.
+
+**Hosts and painters.** Controls and docking never draw their backgrounds with bare rectangles. They draw through small *host* types: `Face` (the body of a field, button, segment or menu row), `Surface` (a window canvas, a panel, a popup, the title bar), `FocusRing`, `CheckIndicator`, `SwitchIndicator`, `Track`, `Thumb`, `DialFace`, `Spinner`, `TabFace` and `Rule`. Each host draws Quilt's own look itself and exposes its states (`hovered`, `pressed`, `focused`, …) and resolved colours (`fill`, `ink`, `edge`). When the current spec has a painter in the host's slot, `Paint.apply()` creates the painter inside the host (under its text, the host's size, never taking input) and the host stops drawing its own look. With no painters (Quilt's own theme), a control costs no more than a rectangle. The focus ring and the correction flash are also created on first use (`Paint.ring()`, `Paint.flash()`). [Trying themes](try-themes-and-layouts.md#redrawing-a-part-painters) documents the slots and the rules a painter follows.
+
+The other pieces that docking and controls both draw with live in the same module:
+
+- **`Icon`** draws a path from one shared table (`Icons.js`) with a `Shape` and the curve renderer. The glyphs are strokes on a 12-unit grid, so they stay sharp at any scale; a theme sets their stroke width and caps, and may replace any glyph (`Theme.icons`).
 - **`Tip`** is a `Loader` that creates a `ToolTip` only while it is wanted. A tooltip is a popup, and an inspector of 300 rows would otherwise carry 300 of them. "Warm" timing (no delay when another tooltip just closed) is one timestamp on the theme.
 - **`PopupBackground`** is the surface of anything that floats. Its shadow, when `Theme.shadow` is set, is four widening rounded rectangles behind it: no shader effects, and nothing to clip when the popup is a window of its own.
 - **`Rebind`** re-evaluates a property's binding (see below). Checkable `Action`s, `MenuItem`s and buttons use it after every click.
 
 ### The value plumbing: ValueEdit
+
+**In short:** every value control routes every change through one `ValueEdit`. It writes the control's value only *temporarily*, through a `Binding`, then hands the property back to the application's binding, so the control always ends up showing what the application holds. It also brackets each gesture with `editStarted`/`editFinished`.
 
 Every value control contains one `ValueEdit` (`Controls/ValueEdit.qml`, internal). It is the only place that knows how values move, so every control behaves the same way.
 
@@ -287,6 +320,8 @@ Controls whose value handling differs from Qt's are built on the plain `T.Contro
 
 ### The property grid
 
+**In short:** an `Inspector` is a scrolling column; rows find it (and their section) by walking up their parents. Given a model, it builds its own rows, and keeps them when the selection changes to an object of the same kind.
+
 `Inspector` is an `Item` holding a `Flickable` (not interactive: a drag belongs to the controls) around a `Column`. A `WheelHandler` scrolls it, with a short glide for notched wheels and none for trackpads. A control that takes the wheel (a focused number field) gets it first.
 
 **Finding each other.** A `PropertyRow` finds its `Section` and `Inspector` by walking up its parents and looking for marker properties (`isQuiltInspector`, `isQuiltSection`). Nothing is registered, so rows work inside `Repeater`s, `Loader`s and the application's own items, and a row used alone simply has no inspector. The label column width is a property of the inspector that every row reads.
@@ -303,6 +338,8 @@ Controls whose value handling differs from Qt's are built on the plain `T.Contro
 Selecting another object of the same kind produces the same signature, so the rows stay: only the parameter each row points at changes. The scroll position, open sections and label width survive, and nothing is created. A hint that disappears can't be "un-set" on a control, so a row whose hints lose a name reloads its control.
 
 ### The parameter engine
+
+**In short:** a `ParameterSet` parses each parameter's expression once, notes who reads whom, and when a value changes re-evaluates exactly the parameters downstream of it, each after everything it reads. Cycles are refused.
 
 `Quilt/Params/ParameterSet.qml` keeps three tables, all created with `Object.create(null)` so that no inherited name (`toString`) can be mistaken for a parameter:
 

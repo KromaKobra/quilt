@@ -14,16 +14,25 @@ import Quilt.Style
 // sideways. Stepping carries into the next segment, and the day is kept
 // within the month, so the field can't hold an impossible date. The button
 // opens a month to pick from.
+//
+// HOW IT WORKS. The field is a row of *segments* (year, month, day, hours,
+// minutes, seconds), listed in `_segments`. `_segment` is the one the keys
+// act on. Every change builds a new JavaScript Date from the old one with
+// one segment changed (_with, _add) and reports it through `edit`.
+// JS DATE NOTE: in a JS Date, months count from 0 (January = 0), while this
+// file shows and stores months as 1..12, hence the `+ 1` and `- 1` below.
 T.Control {
     id: control
 
-    property date value: new Date()
+    property date value: new Date()         // the date (and time); defaults to now
     property string mode: "date"            // "date", "time" or "datetime"
     property bool seconds: false            // show seconds in the time
     property var minimum                    // optional earliest and latest dates
     property var maximum
-    property bool live: true
+    property bool live: true                // false: one `edited` at the end of a drag
 
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -34,9 +43,10 @@ T.Control {
 
     readonly property bool modified: edit.modified
     readonly property bool fillsRow: true
-    readonly property bool calendarOpen: _calendar !== null
-    readonly property string displayText: edit.mixed ? "" : _text(_date)
+    readonly property bool calendarOpen: _calendar !== null   // the month popup is open
+    readonly property string displayText: edit.mixed ? "" : _text(_date)   // the text shown, e.g. "2026-11-12"
 
+    // The edit transaction (see ValueEdit.qml).
     signal editStarted()
     signal edited(date value)
     signal editFinished(bool committed)
@@ -44,6 +54,7 @@ T.Control {
 
     function reset() { edit.reset(); }
     function setExpression(text: string) { edit.setExpression(text); }
+    // What clicking the row label does: focus the first segment.
     function activate() {
         control.forceActiveFocus(Qt.TabFocusReason);
         _segment = 0;
@@ -55,6 +66,7 @@ T.Control {
             edit.instant(_limit(d));
     }
 
+    // Opens the month popup (dates only), created now and destroyed on close.
     function openCalendar() {
         if (_locked || _calendar || mode === "time")
             return;
@@ -65,7 +77,7 @@ T.Control {
 
     // ---- internals
 
-    readonly property date _date: edit.shown
+    readonly property date _date: edit.shown   // the date shown now (the value, or the preview during a drag)
     readonly property bool _locked: edit.readOnly || edit.driven || !enabled
     readonly property bool _hasDate: mode !== "time"
     readonly property bool _hasTime: mode !== "date"
@@ -85,8 +97,11 @@ T.Control {
     property string _typed                  // digits typed into it so far
     property T.Popup _calendar: null
 
+    // `new Date(y, m, 0)` is "day 0 of month m", which JS reads as the last day
+    // of the month before; with m as 1..12 that is month m's last day.
     function _daysIn(year: int, month: int): int { return new Date(year, month, 0).getDate(); }   // month: 1..12
 
+    // One segment's number from a date.
     function _get(d: date, key: string): int {
         switch (key) {
         case "Y": return d.getFullYear();
@@ -98,10 +113,13 @@ T.Control {
         }
     }
 
+    // The largest number a segment can hold.
     function _max(key: string): int {
         return key === "Y" ? 9999 : key === "M" ? 12 : key === "D" ? 31 : key === "h" ? 23 : 59;
     }
 
+    // Makes a valid date from parts (months 1..12), clamping each part, and the
+    // day to the month's length (31 February becomes 28 or 29).
     function _build(y: int, mo: int, d: int, h: int, mi: int, s: int): date {
         const year = Math.min(9999, Math.max(1, y));
         const month = Math.min(12, Math.max(1, mo));
@@ -130,6 +148,7 @@ T.Control {
         return new Date(d.getTime() + n * (key === "h" ? 3600000 : key === "m" ? 60000 : 1000));
     }
 
+    // Clamps to minimum/maximum when they are set.
     function _limit(d: date): date {
         if (minimum !== undefined && minimum !== null && d < minimum)
             return minimum;
@@ -138,6 +157,7 @@ T.Control {
         return d;
     }
 
+    // `n` as text with leading zeros to `digits` places: _pad(7, 2) is "07".
     function _pad(n: int, digits: int): string {
         let s = String(n);
         while (s.length < digits)
@@ -155,6 +175,9 @@ T.Control {
     // else JavaScript can read; null otherwise.
     function _parse(text: string): var {
         const t = text.trim();
+        // A regular expression for "YYYY-MM-DD", "HH:MM[:SS]" or both. `(?:...)`
+        // groups without capturing; `?` makes a part optional. Missing parts are
+        // taken from the current value.
         const m = /^(?:(\d{1,4})[-\/.](\d{1,2})[-\/.](\d{1,2}))?(?:[T\s]*(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(t);
         if (m && (m[1] !== undefined || m[4] !== undefined)) {
             const base = _date;
@@ -169,6 +192,7 @@ T.Control {
         return t !== "" && !isNaN(parsed.getTime()) ? parsed : null;
     }
 
+    // Up/Down on the current segment (Shift: 10 at a time).
     function _stepSegment(n: int, modifiers: int) {
         if (_locked || edit.mixed)
             return;
@@ -188,12 +212,15 @@ T.Control {
             edit.instant(_limit(_with(_date, key, n)));
     }
 
+    // Typing a digit into the current segment.
     function _typeDigit(digit: string) {
         if (_locked)
             return;
         const seg = _segments[_segment];
         _typed += digit;
         // Full, or no further digit could fit: apply and move on.
+        // "Full": as many digits as the segment holds, or a first digit too big
+        // for a second one to follow (typing 4 in the month: no month 4x exists).
         if (_typed.length >= seg.digits || parseInt(_typed) * 10 > _max(seg.key)) {
             _flushTyping();
             if (_segment < _segments.length - 1)
@@ -201,12 +228,15 @@ T.Control {
         }
     }
 
+    // Left/Right: to the previous/next segment.
     function _moveSegment(delta: int) {
         _flushTyping();
         _segment = Math.min(_segments.length - 1, Math.max(0, _segment + delta));
     }
 
+    // Keep _segment valid when the mode changes.
     on_SegmentsChanged: _segment = Math.min(_segment, Math.max(0, _segments.length - 1))
+    // Losing focus applies typed digits and ends a run of steps.
     onActiveFocusChanged: {
         if (!activeFocus) {
             _flushTyping();
@@ -230,6 +260,8 @@ T.Control {
     font.pixelSize: Theme.fontSize
     font.features: ({ "tnum": 1 })
 
+    // Left/Right move between segments; Up/Down step; digits type; Space opens
+    // the month; Esc cancels; Enter applies.
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Left) {
             control._moveSegment(-1);
@@ -269,6 +301,7 @@ T.Control {
     }
     HoverHandler { id: hover }
 
+    // What is drawn: "Mixed", or the segments.
     contentItem: Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
@@ -284,6 +317,7 @@ T.Control {
             anchors.verticalCenter: parent.verticalCenter
             visible: !edit.mixed
 
+            // One Row per segment: its separator ("-", ":"), then its digits.
             Repeater {
                 model: control._segments
                 delegate: Row {
@@ -302,6 +336,7 @@ T.Control {
                     }
                     Text {
                         id: digits
+                        // The digits typed so far while typing, else the segment's value.
                         text: part.current && control._typed !== ""
                               ? control._typed
                               : control._pad(control._get(control._date, part.modelData.key), part.modelData.digits)
@@ -309,6 +344,7 @@ T.Control {
                         font: control.font
                         renderType: Theme.textRenderType
 
+                        // The highlight behind the current segment.
                         Rectangle {
                             anchors { fill: parent; leftMargin: -2; rightMargin: -2; topMargin: -1; bottomMargin: -1 }
                             z: -1
@@ -376,6 +412,7 @@ T.Control {
         }
     }
 
+    // The calendar button (dates only).
     IconButton {
         anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
         width: 20
@@ -387,6 +424,7 @@ T.Control {
         onClicked: control.openCalendar()
     }
 
+    // The wheel steps the current segment, only while focused, by whole notches.
     WheelHandler {
         enabled: control.activeFocus && !control._locked
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -401,6 +439,7 @@ T.Control {
         }
     }
 
+    // The month popup, as a template; openCalendar() creates it.
     Component {
         id: calendarComponent
 
@@ -410,11 +449,14 @@ T.Control {
 
             property int year: control._date.getFullYear()
             property int month: control._date.getMonth()         // 0..11
+            // Which column the 1st of the month falls in, given the locale's first day
+            // of the week (Monday in most of Europe, Sunday in the US). getDay(): 0 = Sunday.
             readonly property int firstColumn: {
                 const first = new Date(year, month, 1).getDay();        // 0: Sunday
                 return (first - Qt.locale().firstDayOfWeek + 7) % 7;
             }
 
+            // Moves the shown month by `months` (may cross years).
             function shift(months: int) {
                 const m = year * 12 + month + months;
                 year = Math.floor(m / 12);
@@ -431,6 +473,7 @@ T.Control {
             implicitWidth: contentWidth + leftPadding + rightPadding
             implicitHeight: contentHeight + topPadding + bottomPadding
 
+            // Destroyed when closed, so a closed calendar costs nothing.
             onClosed: {
                 control._calendar = null;
                 destroy();
@@ -445,6 +488,7 @@ T.Control {
                 spacing: 4
                 width: 7 * 26
 
+                // Header: previous month, "November 2026", next month.
                 Item {
                     width: parent.width
                     height: Theme.controlHeight
@@ -461,6 +505,7 @@ T.Control {
                     IconButton { width: 22; height: 22; anchors { right: parent.right; verticalCenter: parent.verticalCenter } iconName: "chevron-right"; onClicked: calendar.shift(1) }
                 }
 
+                // The weekday initials, in the locale's order.
                 Row {
                     Repeater {
                         model: 7
@@ -479,6 +524,8 @@ T.Control {
                     }
                 }
 
+                // 6 weeks x 7 days = 42 cells, starting before the 1st so it lands in the
+                // right column. Days outside the month are shown dimmed.
                 Grid {
                     columns: 7
                     Repeater {
@@ -498,6 +545,7 @@ T.Control {
                             width: 26
                             height: 24
 
+                            // The day's background: highlighted when selected or hovered, ringed for today.
                             Face {
                                 anchors { fill: parent; margins: 1 }
                                 role: Face.Item
@@ -515,6 +563,7 @@ T.Control {
                                 renderType: Theme.textRenderType
                             }
                             HoverHandler { id: cellHover }
+                            // Picking a day keeps the time of day.
                             TapHandler {
                                 onTapped: {
                                     const d = control._date;
@@ -542,5 +591,6 @@ T.Control {
         }
     }
 
+    // The value plumbing (see ValueEdit.qml).
     ValueEdit { id: edit; owner: control; fallback: new Date(); live: control.live }
 }

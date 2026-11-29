@@ -21,15 +21,19 @@ if [ ! -x "$shot" ]; then
     exit 2
 fi
 
+# The capture's name: the first argument, or "current" when none is given.
+# `${1:-current}` is shell for "argument 1, or 'current' if it's missing".
 name="${1:-current}"
 out="build/pixels/$name"
 rm -rf "$out"
 
+# offscreen: no real window; software: the same pixels on every machine.
 export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_FORCE_STDERR_LOGGING=1
 XDG_CONFIG_HOME="$(mktemp -d)"         # no saved layouts or sections
 export XDG_CONFIG_HOME
 trap 'rm -rf "$XDG_CONFIG_HOME"' EXIT
 
+# Capture every script at 1x and 2x. `sed` fills in the output folder.
 for scale in 1 2; do
     mkdir -p "$out/$scale"
     for app in gallery sandbox; do
@@ -39,6 +43,7 @@ for scale in 1 2; do
     done
 done
 
+# A baseline capture stops here; otherwise compare against the baseline.
 [ "$name" = baseline ] && { echo "Baseline captured in $out"; exit 0; }
 
 base=build/pixels/baseline

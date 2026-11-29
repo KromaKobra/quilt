@@ -13,10 +13,14 @@ int main(int argc, char *argv[])
     app.setOrganizationName("QuiltExample");
     app.setApplicationName("Quilt C++ host");
 
+    // The engine that loads and runs QML. If loading fails, quit with an error
+    // code (the connection runs on the next event-loop turn: QueuedConnection).
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+    // Load the type "Main" (Main.qml) from the module "CppHost".
     engine.loadFromModule("CppHost", "Main");
 
+    // Run the event loop until the last window closes.
     return app.exec();
 }

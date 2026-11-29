@@ -1,4 +1,6 @@
 import QtQuick
+// QtQuick.Controls provides ApplicationWindow (a window with header, menu
+// bar and footer slots).
 import QtQuick.Controls
 import Quilt.Style
 
@@ -10,10 +12,14 @@ import Quilt.Style
 // To give pop-outs your app's own chrome, set DockArea.windowComponent to a
 // Component whose root is a DockWindow; header, menuBar, footer and title
 // all work as on any ApplicationWindow.
+//
+// DockManager.createWindow() creates these; an application never does.
 ApplicationWindow {
     id: window
 
+    // `required`: the manager passes itself in when creating the window.
     required property var manager
+    // The DockArea inside this window (declared below with id `area`).
     readonly property DockArea dockArea: area
 
     // Panel content inherits palette and font from the window it is in, so
@@ -22,14 +28,20 @@ ApplicationWindow {
 
     width: 480
     height: 360
+    // Never smaller than the panels inside allow.
     minimumWidth: Math.max(160, area.minimumWidth)
     minimumHeight: Math.max(120, area.minimumHeight)
+    // The window title: the titles of the visible tabs, joined with " · ".
     title: area.title
     color: manager.style.background
 
+    // `Binding on palette { when: ...; value: ... }` sets palette to `value`
+    // while `when` is true. Here: copy the main window's palette and font.
     Binding on palette { when: !!window.mainWindow; value: window.mainWindow.palette }
     Binding on font { when: !!window.mainWindow; value: window.mainWindow.font }
 
+    // The window's docking area. Giving it the shared `manager` is what makes
+    // it a secondary area of the same docking system (see DockArea's onCompleted).
     DockArea {
         id: area
         anchors.fill: parent
@@ -37,7 +49,9 @@ ApplicationWindow {
         style: window.manager.style
     }
 
+    // A theme's overlay painter, if it has one (see Quilt/Style/WindowOverlay.qml).
     WindowOverlay { }
 
+    // The user closed this window: the manager decides what happens to its panels.
     onClosing: window.manager.windowClosing(window)
 }

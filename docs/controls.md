@@ -2,6 +2,8 @@
 
 This document lists every control in `Quilt.Controls` and specifies how each one behaves, and why. It began as the design for them; everything here is now built, except where a note says otherwise. For the API, see the [controls guide](controls-guide.md). For what is in and out of the project, see [scope.md](scope.md). For colours, sizes and motion, see [visual-design.md](visual-design.md).
 
+> **Reading guide.** This is a design document: it says what each control does and *why*. To use the controls, the [controls guide](controls-guide.md) is quicker; to see where each behaviour lives in the code, see the [code tour](code-tour.md#quiltcontrols-controls-and-the-property-grid). Terms are defined in the [glossary](glossary.md).
+
 The goal is that a user never has to think about *how* to change a value. That comes from three things, in this order:
 
 1. **One grammar.** Every control answers the same gestures and keys in the same way.

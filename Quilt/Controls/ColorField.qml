@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Quilt.Style
+// Hex formatting and parsing helpers.
 import "ColorUtil.js" as ColorUtil
 
 // A colour: a swatch, its hex value, and its opacity.
@@ -10,14 +11,21 @@ import "ColorUtil.js" as ColorUtil
 //
 // Click the swatch for the picker. The hex field takes #fff, fff, rrggbbaa,
 // rgb(…) and colour names. The opacity drags like any number.
+//
+// Three parts side by side: the swatch (opens the picker), a flat
+// TextField for the hex value, and a flat NumberField for the opacity. The
+// picker (ColorPicker.qml) is created when opened and destroyed when closed.
+// One visit to the picker is one edit transaction.
 T.Control {
     id: control
 
     property color value: "#000000"
     property bool alpha: true               // the colour has opacity
     property var swatches: []               // your palette, offered in the picker
-    property bool live: true
+    property bool live: true                // false: one `edited` at the end of a drag
 
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -28,8 +36,9 @@ T.Control {
 
     readonly property bool modified: edit.modified
     readonly property bool fillsRow: true
-    readonly property bool pickerOpen: _picker !== null
+    readonly property bool pickerOpen: _picker !== null   // the picker is open
 
+    // The edit transaction (see ValueEdit.qml).
     signal editStarted()
     signal edited(color value)
     signal editFinished(bool committed)
@@ -45,6 +54,8 @@ T.Control {
             edit.instant(c);
     }
 
+    // Creates the picker (as a child of this control), starts it on the current
+    // colour (grey for a mixed selection) and opens it.
     function openPicker() {
         if (_locked || _picker)
             return;
@@ -53,9 +64,10 @@ T.Control {
         _picker.open();
     }
 
+    // The colour shown now (the value, or the live preview while dragging).
     readonly property color _color: edit.shown
     readonly property bool _locked: edit.readOnly || edit.driven || !enabled
-    property ColorPicker _picker: null
+    property ColorPicker _picker: null   // the open picker, or null
 
     // A colour from text, or null. Text that gives no opacity keeps the
     // current one.
@@ -63,7 +75,10 @@ T.Control {
         const keep = edit.mixed ? 1 : _color.a;
         const c = ColorUtil.parse(text);
         if (c)
+            // `c[4]`: whether the text gave an opacity; otherwise keep the current one.
             return Qt.rgba(c[0], c[1], c[2], !alpha ? 1 : c[4] ? c[3] : keep);
+        // Otherwise try a colour name ("red", "teal"); Qt.color throws on unknown
+        // names, and `catch` turns that into null.
         try {
             const named = Qt.color(text.trim().toLowerCase());
             return Qt.rgba(named.r, named.g, named.b, alpha ? keep : 1);
@@ -80,6 +95,7 @@ T.Control {
     Accessible.description: [copyText(), edit.stateText].filter(t => t !== "").join(", ")
     Accessible.onPressAction: openPicker()
 
+    // Keep an open picker in step when the app changes the value meanwhile.
     onValueChanged: if (_picker) _picker.sync(value)
 
     background: FieldFrame {
@@ -91,6 +107,7 @@ T.Control {
     HoverHandler { id: hover }
 
     contentItem: Item {
+        // The swatch.
         Item {
             id: swatch
             x: 3
@@ -98,6 +115,8 @@ T.Control {
             width: 18
             height: 18
 
+            // A checkerboard behind a see-through colour, so its transparency shows.
+            // The image is a tiny 8 x 8 PNG embedded as text (a "data URL") and tiled.
             Image {
                 anchors { fill: parent; margins: 1 }
                 visible: control._color.a < 1 && !edit.mixed
@@ -122,6 +141,7 @@ T.Control {
             TapHandler { onTapped: control.openPicker() }
         }
 
+        // The hex value. Its own text edits are turned into colours here.
         TextField {
             id: hex
             x: 20
@@ -142,6 +162,8 @@ T.Control {
             }
         }
 
+        // The opacity, as a percentage. A drag on it is one transaction of this
+        // control (begin, set on each change, end).
         NumberField {
             id: opacityField
             anchors.right: parent.right
@@ -161,12 +183,16 @@ T.Control {
         }
     }
 
+    // The picker, as a template; openPicker() creates it.
     Component {
         id: pickerComponent
         ColorPicker {
             alpha: control.alpha
             swatches: control.swatches
-            onPicked: c => edit.set(c)
+            onPicked: c => edit.set(c)   // each change in the picker is a step of the transaction
+            // Closing ends the transaction: kept (Enter, click outside) or cancelled
+            // (Esc, which restores the colour it opened with). A kept colour joins the
+            // recent-colours list; then the picker destroys itself.
             onClosed: {
                 const kept = !cancelled && edit.active;
                 edit.end(!cancelled);
@@ -180,5 +206,6 @@ T.Control {
 
     Tip { text: edit.message; shown: hover.hovered && !control.pickerOpen }
 
+    // The value plumbing (see ValueEdit.qml).
     ValueEdit { id: edit; owner: control; fallback: "#808080"; live: control.live }
 }

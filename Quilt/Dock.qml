@@ -1,5 +1,9 @@
 import QtQml
 
+//
+// QML enums must live in a type, so this otherwise empty object exists to
+// hold them. Values are numbers (Center = 0, Left = 1, ...); code always
+// uses the names.
 // Enumerations used by Quilt's public API, e.g. `area: Dock.Left`.
 QtObject {
     // Where a panel goes when nothing else (a saved or default layout, or the

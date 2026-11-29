@@ -7,17 +7,25 @@ import Quilt.Style
 // to maximumLines and then scrolls.
 //
 //     TextArea { text: shape.notes; onEdited: v => shape.notes = v }
+//
+// Built on the plain T.Control, holding a Flickable (for scrolling) around
+// a T.TextArea (Qt's multi-line text template). The commit/revert logic is
+// the same as TextField's.
 T.Control {
     id: control
 
+    // `property alias x: area.x` exposes a property of the inner text area as
+    // if it were this control's own.
     property alias text: area.text
     property alias placeholderText: area.placeholderText
     property alias readOnly: area.readOnly
     property alias wrapMode: area.wrapMode
-    property int minimumLines: 3
-    property int maximumLines: 8
+    property int minimumLines: 3            // the height it starts at, in lines
+    property int maximumLines: 8            // the most it grows to before scrolling
     property bool live: false               // true: report every keystroke
 
+    // ---- parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -27,7 +35,7 @@ T.Control {
 
     readonly property bool modified: edit.modified
     readonly property bool fillsRow: true
-    readonly property alias editing: area.activeFocus
+    readonly property alias editing: area.activeFocus   // true while the text has focus
 
     signal editStarted()
     signal edited(string value)
@@ -40,9 +48,10 @@ T.Control {
     function copyText(): string { return edit.mixed ? "" : area.text; }
     function pasteText(text: string) { if (!area.readOnly) edit.instant(text); }
 
-    property string _startText
-    property bool _dirty: false
+    property string _startText   // the text when focus arrived, for Esc
+    property bool _dirty: false   // the user has typed since then
 
+    // Applies what was typed (see TextField._commit).
     function _commit() {
         if (!_dirty) {
             if (edit.mixed)
@@ -57,6 +66,7 @@ T.Control {
         _startText = area.text;
     }
 
+    // Puts the text from before typing back.
     function _revert() {
         if (live && edit.active)
             edit.end(false);
@@ -66,6 +76,7 @@ T.Control {
     }
 
     implicitWidth: 160
+    // Height: as many lines as the text has, kept between min and max lines.
     implicitHeight: Math.min(maximumLines, Math.max(minimumLines, area.lineCount)) * metrics.lineSpacing
                     + topPadding + bottomPadding
     padding: Theme.controlPadding
@@ -95,8 +106,11 @@ T.Control {
         // Its own text scrolls only while it has focus; otherwise the wheel
         // goes on to scroll the panel.
         interactive: area.activeFocus
+        // The attached `T.ScrollBar.vertical` gives the Flickable a scroll bar.
         T.ScrollBar.vertical: ScrollBar { }
 
+        // `T.TextArea.flickable` tells the text area which Flickable to scroll when
+        // the caret moves out of view.
         T.TextArea.flickable: T.TextArea {
             id: area
             // The template doesn't size itself to its text; without this the
@@ -127,6 +141,7 @@ T.Control {
                     control._commit();
                 }
             }
+            // Each change made while focused: mark dirty, and report it if live.
             onTextChanged: {
                 if (!activeFocus || text === control._startText && !control._dirty)
                     return;
@@ -140,6 +155,7 @@ T.Control {
                 if (control.live)
                     edit.set(text);
             }
+            // Ctrl+Enter applies; Esc reverts. Plain Enter is left to add a line.
             Keys.onPressed: event => {
                 if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
                     control._commit();
@@ -151,6 +167,7 @@ T.Control {
                 event.accepted = true;
             }
 
+            // The placeholder, and the word "Mixed" for a mixed selection.
             Text {
                 visible: area.length === 0 && area.preeditText === "" && !edit.mixed
                 text: area.placeholderText

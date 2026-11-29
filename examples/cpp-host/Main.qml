@@ -1,6 +1,7 @@
 import QtQuick
 import Quilt
 import Quilt.Controls
+// The application's own module: gives the C++ type Shape (shape.h).
 import CppHost
 
 // A C++ application's window. The Shape is a C++ object (shape.h); the
@@ -16,14 +17,17 @@ ApplicationWindow {
     visible: true
     title: shape.name + " — Quilt C++ host"
 
+    // A C++ object, created from QML like any QML type.
     Shape { id: shape }
 
+    // Adds a line to the log panel (keeps the last 200).
     function note(text: string) {
         log.append({ line: new Date().toLocaleTimeString(Qt.locale(), "hh:mm:ss") + "  " + text });
         if (log.count > 200)
             log.remove(0);
     }
 
+    // The log's lines: a ListModel is a list of records QML views can show.
     ListModel { id: log }
 
     // With the system's title bar left on, a TitleBar is simply the menu bar.
@@ -79,11 +83,14 @@ ApplicationWindow {
 
                 PropertyRow {
                     label: "Name"
+                    // Bound to the C++ property; writing it calls Shape::setName.
                     TextField { text: shape.name; onEdited: v => shape.name = v }
                 }
                 PropertyRow {
                     label: "Locked"
                     description: "A locked shape refuses every edit: the C++ setters ignore it."
+                    // While locked, every setter refuses: each field snaps back to what the C++
+                    // object holds (the "app owns the value" contract, docs/controls-guide.md §2).
                     Switch { checked: shape.locked; onEdited: v => shape.locked = v }
                 }
 
@@ -94,7 +101,9 @@ ApplicationWindow {
                         label: "Width"
                         NumberField {
                             value: shape.width; defaultValue: 220; from: 8; to: 400; suffix: " px"
+                            // The C++ setter rounds and clamps: type 1000 and the field shows 400.
                             onEdited: v => shape.width = v
+                            // After each edit, log the value the C++ object actually holds.
                             onEditFinished: committed => window.note((committed ? "width " : "cancelled width, still ") + shape.width)
                         }
                     }
@@ -149,6 +158,7 @@ ApplicationWindow {
                 anchors { fill: parent; margins: 8 }
                 clip: true
                 model: log
+                // Keep the newest line in view.
                 onCountChanged: positionViewAtEnd()
                 ScrollBar.vertical: ScrollBar { }
                 delegate: Label {

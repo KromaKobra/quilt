@@ -39,10 +39,14 @@
 #include <QTest>
 #include <QTimer>
 
+// The loaded app's main window, its root QML object, and the QML engine.
+// `static` here means "visible only in this file".
 static QQuickWindow *mainWindow = nullptr;
 static QObject *rootObject = nullptr;
 static QQmlApplicationEngine *engine = nullptr;
 
+// Window `index`: 0 is the main window, then every other visible Qt Quick
+// window (pop-outs) in the order the system lists them.
 static QQuickWindow *windowAt(int index)
 {
     QList<QQuickWindow *> windows;
@@ -53,6 +57,7 @@ static QQuickWindow *windowAt(int index)
     return index < windows.size() ? windows[index] : nullptr;
 }
 
+// The modifier keys named in a command's arguments ("ctrl", "shift", "alt").
 static Qt::KeyboardModifiers modifiers(const QStringList &args)
 {
     Qt::KeyboardModifiers m;
@@ -62,6 +67,9 @@ static Qt::KeyboardModifiers modifiers(const QStringList &args)
     return m;
 }
 
+// Runs the script, one command per line. Returns false if any command failed
+// (the program then exits with 1). Input is simulated with Qt Test's
+// QTest::mouse*/keyClick functions, which deliver events as if from a user.
 static bool run(const QStringList &lines)
 {
     bool ok = true;
@@ -70,6 +78,8 @@ static bool run(const QStringList &lines)
         line = line.trimmed();
         if (line.isEmpty() || line.startsWith('#'))
             continue;
+        // The first word is the command; `rest` is the rest of the line, and `a`
+        // its words. Most commands start with an x y position, read into `p`.
         const QString cmd = line.section(' ', 0, 0);
         const QString rest = line.section(' ', 1);
         const QStringList a = rest.split(' ', Qt::SkipEmptyParts);
@@ -113,6 +123,7 @@ static bool run(const QStringList &lines)
             if (!a.contains("hold"))
                 QTest::mouseRelease(win, Qt::LeftButton, modifiers(a), to);
         } else if (cmd == "wheel") {
+            // A wheel event has no QTest helper, so it is built and sent by hand.
             QWheelEvent event(p, win->mapToGlobal(p), QPoint(), QPoint(0, a.value(2).toInt()), Qt::NoButton,
                               Qt::NoModifier, Qt::NoScrollPhase, false);
             QCoreApplication::sendEvent(win, &event);
@@ -131,6 +142,7 @@ static bool run(const QStringList &lines)
             for (QChar c : rest)
                 QTest::keyClick(win, c.toLatin1());
         } else if (cmd == "eval") {
+            // Evaluates JavaScript as if written inside the root QML object.
             QQmlExpression expression(engine->contextForObject(rootObject), rootObject, rest);
             const QVariant v = expression.evaluate();
             if (expression.hasError()) {
@@ -141,6 +153,7 @@ static bool run(const QStringList &lines)
             }
         } else if (cmd == "shot") {
             QTest::qWait(60);
+            // grabWindow() captures the whole window, popups included.
             if (!win->grabWindow().save(rest)) {
                 qWarning().noquote() << "quiltshot: could not save" << rest;
                 ok = false;
@@ -149,6 +162,7 @@ static bool run(const QStringList &lines)
             for (int i = 0; windowAt(i); ++i)
                 qInfo().noquote() << i << windowAt(i)->title() << windowAt(i)->geometry();
         } else if (cmd == "frames") {
+            // Records a timestamp for every frame the window shows, for `rest` ms.
             QList<qint64> stamps;
             QElapsedTimer clock;
             clock.start();
@@ -173,6 +187,7 @@ static bool run(const QStringList &lines)
             qWarning().noquote() << "quiltshot: unknown command:" << line;
             ok = false;
         }
+        // Let the app handle what the command caused before the next line.
         QCoreApplication::processEvents();
     }
     return ok;
@@ -192,6 +207,7 @@ static qsizetype compareImages(const QString &pathA, const QString &pathB, const
         qWarning().noquote() << "quiltshot: sizes differ:" << a.size() << b.size();
         return -1;
     }
+    // The diff image: changed pixels red, unchanged ones a faded grey.
     QImage diff = a;
     qsizetype count = 0;
     for (int y = 0; y < a.height(); ++y) {
@@ -213,6 +229,8 @@ static qsizetype compareImages(const QString &pathA, const QString &pathB, const
     return count;
 }
 
+// Two modes: `quiltshot compare a.png b.png [diff.png]`, or
+// `quiltshot app.qml script.txt`.
 int main(int argc, char *argv[])
 {
     if (argc >= 4 && qstrcmp(argv[1], "compare") == 0) {
@@ -233,6 +251,8 @@ int main(int argc, char *argv[])
         return 2;
     }
 
+    // Load the QML file, with "." (and QUILT_IMPORT) on the import path so
+    // `import Quilt` finds the Quilt/ folder.
     QQmlApplicationEngine qml;
     engine = &qml;
     qml.addImportPath(".");
@@ -254,6 +274,8 @@ int main(int argc, char *argv[])
         return 2;
     }
     const QStringList lines = QString::fromUtf8(file.readAll()).split('\n');
+    // Give the window 400 ms to appear and settle, then run the script and exit
+    // with its result.
     QTimer::singleShot(400, [&] { QCoreApplication::exit(run(lines) ? 0 : 1); });
     return app.exec();
 }

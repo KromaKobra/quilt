@@ -15,14 +15,21 @@ import QtQml
 //         Rebind { id: rebind; target: box; property: "checked" }
 //     }
 //
+//
+// How it works: a Binding element writes `value` to `target[property]`
+// while `when` is true. With restoreMode RestoreBinding, when `when` goes
+// back to false, Qt puts back whatever binding the property had before and
+// evaluates it. refresh() switches `when` on and straight off again, so the
+// only effect is that the original binding is evaluated afresh.
 // A property that has no binding keeps its value.
 Binding {
     id: rebind
 
-    when: false
+    when: false   // normally inactive: it does nothing until refresh()
     restoreMode: Binding.RestoreBinding
 
     function refresh() {
+        // `target` and `property` are set by the user of Rebind (see the example).
         if (!target)
             return;
         value = target[property];

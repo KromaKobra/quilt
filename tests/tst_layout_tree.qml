@@ -3,6 +3,10 @@ import QtTest
 import "../Quilt/LayoutTree.js" as Tree
 
 // Unit tests for the pure layout model. No windows are needed.
+//
+// No window here: the root is the TestCase itself, and each test calls
+// LayoutTree's functions directly on plain JS trees. Every function whose
+// name starts with test_ is run; compare() and verify() check results.
 TestCase {
     name: "LayoutTree"
 
@@ -16,10 +20,12 @@ TestCase {
         return node.type + "(" + node.children.map(shape).join(",") + ")";
     }
 
+    // The weights of a split's children, rounded, for comparing.
     function sizes(node) {
         return node.children.map(c => Math.round(c.size * 1000) / 1000);
     }
 
+    // A small sample tree used by several tests.
     function sample() {
         return Tree.parse({
             row: [
@@ -363,6 +369,7 @@ TestCase {
                                    { column: [ { tabs: ["b"] }, { tabs: ["d"] } ] } ] });
     }
 
+    // The handles of a layout that are vertical lines (a row's dividers).
     function verticalHandles(l) {
         return Object.keys(l.handles).filter(k => l.handles[k].horizontal).sort();
     }

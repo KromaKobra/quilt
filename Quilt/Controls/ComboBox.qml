@@ -16,6 +16,17 @@ import Quilt.Style
 //
 // With more than `filterThreshold` options, typing while the list is open
 // narrows it to the options that contain what was typed.
+//
+// Built on T.ComboBox, Qt's template, which provides `model`, `currentIndex`,
+// `count`, `textAt(i)`, `valueAt(i)`, `find(text)`, the `activated(index)`
+// signal, the popup and keyboard basics. Quilt adds `value`, the look,
+// separators/disabled options, filtering, and the edit contract.
+//
+// Flow of a choice: the user picks option i -> the template emits
+// activated(i) -> onActivated reports the option's value through `edit` ->
+// the app writes its data -> `value` changes -> _follow() moves currentIndex
+// to match. If the app refuses, `value` doesn't change and _follow() puts
+// currentIndex back: "a refused choice snaps back".
 T.ComboBox {
     id: control
 
@@ -24,6 +35,8 @@ T.ComboBox {
     property var value
     property int filterThreshold: 12            // more options than this, and typing filters the open list
 
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -37,6 +50,7 @@ T.ComboBox {
     readonly property bool filterable: count > filterThreshold
     readonly property alias filterText: control._filter
 
+    // The edit transaction (see ValueEdit.qml). A choice emits all three at once.
     signal editStarted()
     signal edited(var value)
     signal editFinished(bool committed)
@@ -44,6 +58,7 @@ T.ComboBox {
 
     function reset() { edit.reset(); }
     function setExpression(text: string) { edit.setExpression(text); }  // "" removes it
+    // What clicking the row label does: focus and open the list.
     function activate() {
         control.forceActiveFocus(Qt.TabFocusReason);
         if (!_locked)
@@ -56,18 +71,21 @@ T.ComboBox {
             edit.instant(_valueAt(i));
     }
 
+    // Can't be changed: shows its value but doesn't open.
     readonly property bool _locked: edit.readOnly || edit.driven
     // A JS array of objects (it reaches us as a list, not a true Array).
     readonly property bool _objects: !!model && typeof model === "object" && model.length > 0
                                      && model[0] !== null && typeof model[0] === "object"
-    property real _popupWidth: 0
-    property string _filter
+    property real _popupWidth: 0                // the open list's width, measured when it opens
+    property string _filter                     // what has been typed into the open list
     property int _hi: -1                        // the option highlighted in the open list
     property bool _open: false                  // from the moment it opens until it starts to close
-    property bool _chooseOnRelease: false
+    property bool _chooseOnRelease: false       // Enter/Space was pressed in the list: choose on release
     property bool _pointerMoved: false          // since the list opened
 
     // The option as the model holds it, when that is an object: { text, icon, … }.
+    // `typeof m.get === "function"`: a ListModel (read with get(i)) rather than
+    // a JS array (read with m[i]).
     function _raw(index: int): var {
         const m = model;
         if (!m || typeof m !== "object" || index < 0 || index >= count)
@@ -76,11 +94,13 @@ T.ComboBox {
         return o !== null && typeof o === "object" ? o : null;
     }
 
+    // Whether option `index` can be chosen (not disabled, not a separator).
     function _selectable(index: int): bool {
         const o = _raw(index);
         return index >= 0 && index < count && !(o && (o.enabled === false || o.separator === true));
     }
 
+    // Whether option `index` passes the filter (case-insensitive substring).
     function _matches(index: int): bool {
         if (_filter === "")
             return true;
@@ -96,11 +116,13 @@ T.ComboBox {
         return -1;
     }
 
+    // Moves the list's highlight to `index` (ignored for -1: nothing found).
     function _highlight(index: int) {
         if (index >= 0)
             _hi = index;
     }
 
+    // Chooses an option from the open list: close it and announce the choice.
     function _choose(index: int) {
         if (!_selectable(index))
             return;
@@ -109,12 +131,15 @@ T.ComboBox {
         activated(index);
     }
 
+    // When the filter changes, keep the highlight on a visible option.
     on_FilterChanged: if (!_matches(_hi) || !_selectable(_hi)) _hi = _next(-1, 1)
 
+    // An option's value: from the value role, or its text when there is none.
     function _valueAt(index: int): var {
         return valueRole !== "" ? valueAt(index) : textAt(index);
     }
 
+    // The index of the option with value `v`, or -1.
     function _indexOf(v): int {
         if (v === undefined || v === null)
             return -1;
@@ -130,17 +155,23 @@ T.ComboBox {
             currentIndex = i;
     }
 
+    // Arrays of { text, value } objects work without the app setting textRole
+    // and valueRole: Quilt sets them when the options have those members.
     textRole: _objects && model[0].text !== undefined ? "text" : ""
     valueRole: _objects && model[0].value !== undefined ? "value" : ""
 
+    // Re-follow `value` whenever anything it depends on changes.
     onValueChanged: _follow()
     onCountChanged: _follow()
     Component.onCompleted: _follow()
+    // `Connections` listens to another object's signals; here, `edit`'s
+    // mixedChanged (every property has an xChanged signal).
     Connections {
         target: edit
         function onMixedChanged() { control._follow(); }
     }
 
+    // The template announced a choice (click, key, or wheel).
     onActivated: index => {
         if (control._locked || !control._selectable(index))
             control._follow();
@@ -172,6 +203,8 @@ T.ComboBox {
             control._highlight(control._next(control.count, -1));
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
                    || (event.key === Qt.Key_Space && control._filter === "")) {
+            // Enter/Space choose on key *release*, as Qt's template does: choosing on
+            // press would let the release reach whatever is under the closing list.
             control._chooseOnRelease = true;    // as the template does: on release
         } else if (event.key === Qt.Key_Escape && control._filter !== "") {
             control._filter = "";               // a second Esc closes the list
@@ -200,6 +233,8 @@ T.ComboBox {
     topPadding: 0
     bottomPadding: 0
     hoverEnabled: true
+    // `visualFocus`: focused from the keyboard. The wheel never changes a
+    // dropdown that the pointer merely passes over.
     wheelEnabled: visualFocus                   // the wheel only acts on a focused control
     opacity: enabled ? 1 : 0.4
 
@@ -210,6 +245,7 @@ T.ComboBox {
 
     FontMetrics { id: metrics; font: control.font }
 
+    // The closed field: the chosen option's icon or chip, and its text.
     contentItem: Item {
         id: shown
         readonly property var raw: edit.mixed ? null : control._raw(control.currentIndex)
@@ -220,6 +256,7 @@ T.ComboBox {
             raw: shown.raw
         }
         Text {
+            // objectName gives an item a name tests can find it by.
             objectName: "shownText"
             anchors { left: shownMark.right; right: parent.right; verticalCenter: parent.verticalCenter }
             text: edit.mixed ? qsTr("Mixed") : control.displayText
@@ -234,6 +271,7 @@ T.ComboBox {
     }
 
     // An option's icon or colour chip; takes no room when it has neither.
+    // (`component X: Item {...}` defines a type used only in this file.)
     component OptionMark: Item {
         id: mark
         property var raw: null
@@ -258,6 +296,7 @@ T.ComboBox {
         }
     }
 
+    // The chevron at the right.
     indicator: Icon {
         x: control.width - width - Theme.controlPadding
         y: Math.round((control.height - height) / 2)
@@ -274,6 +313,8 @@ T.ComboBox {
         flat: edit.readOnly
     }
 
+    // How each option of the open list is drawn. The template creates one per
+    // option through `delegateModel`; `index` and `model` are handed in.
     delegate: T.ItemDelegate {
         id: option
         required property var model
@@ -284,6 +325,7 @@ T.ComboBox {
         readonly property bool current: control.currentIndex === index
 
         width: ListView.view ? ListView.view.width : implicitWidth
+        // Options hidden by the filter take no height; separators are short.
         height: !matches ? 0 : separator ? 9 : Theme.controlHeight + 2
         visible: matches
         enabled: !separator && !(raw && raw.enabled === false)
@@ -313,6 +355,8 @@ T.ComboBox {
                 elide: Text.ElideRight
             }
         }
+        // The row's background: highlighted when hovered or keyboard-selected, with
+        // a tick for the current option, or a line for a separator.
         background: Face {
             role: Face.Item
             hovered: option.highlighted && option.enabled && !option.separator
@@ -332,6 +376,8 @@ T.ComboBox {
         }
     }
 
+    // The open list: a popup below the field, showing at most 12 rows (more
+    // scroll), never taller than the window.
     popup: T.Popup {
         id: list
         y: control.height + 4
@@ -342,9 +388,13 @@ T.ComboBox {
                          control.Window.height - topMargin - bottomMargin)
         margins: 4
         padding: 4
+        // Inside the window, or (if the theme says so) a real window of its own.
         popupType: Theme.popupType
 
+        // `_open` is true from opening until closing starts.
         onAboutToHide: control._open = false
+        // Reset everything when the list opens, highlight the current option, and
+        // measure the widest option to size the list (at most 360 px).
         onAboutToShow: {
             control._open = true;
             control._chooseOnRelease = false;
@@ -398,6 +448,8 @@ T.ComboBox {
                 }
             }
 
+            // The options themselves. `control.delegateModel` (from the template) is the
+            // model with our `delegate` applied to each option.
             ListView {
                 id: options
                 objectName: "options"
@@ -432,6 +484,7 @@ T.ComboBox {
                 }
             }
 
+            // Shown when the filter hides every option.
             Text {
                 anchors { left: parent.left; leftMargin: 26; bottom: parent.bottom }
                 height: Theme.controlHeight + 2
@@ -447,7 +500,8 @@ T.ComboBox {
         background: PopupBackground { }
     }
 
-    // A driven or read-only dropdown shows its value but doesn't open.
+    // A driven or read-only dropdown shows its value but doesn't open: this
+    // invisible MouseArea covers it and takes every click.
     MouseArea {
         anchors.fill: parent
         visible: control._locked
@@ -457,5 +511,6 @@ T.ComboBox {
 
     Tip { text: edit.message; shown: control.hovered && !control.popup.visible }
 
+    // The value plumbing (see ValueEdit.qml).
     ValueEdit { id: edit; owner: control; fallback: null }
 }

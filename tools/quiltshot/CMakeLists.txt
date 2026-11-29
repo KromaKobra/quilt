@@ -10,6 +10,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(quiltshot LANGUAGES CXX)
 
+# Qt Test provides the simulated mouse and keyboard (QTest::mouseClick, ...).
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick Test)
 qt_standard_project_setup(REQUIRES 6.8)
 

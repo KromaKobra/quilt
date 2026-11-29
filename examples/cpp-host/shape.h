@@ -14,6 +14,13 @@
 // The setters have the last word. A size is a whole number of pixels between
 // 8 and 400, whatever was typed or dragged, and a locked shape refuses every
 // change. The controls show what ended up here, not what was asked for.
+//
+// How a C++ object becomes usable from QML:
+//   - Q_OBJECT turns on Qt's meta-object system (signals, properties).
+//   - QML_ELEMENT registers the class as a QML type named `Shape`
+//     (in the module given in CMakeLists.txt: `import CppHost`).
+//   - Each Q_PROPERTY declares a property QML can read (READ), write (WRITE)
+//     and bind to: the NOTIFY signal tells bindings to re-evaluate.
 class Shape : public QObject
 {
     Q_OBJECT
@@ -28,8 +35,10 @@ class Shape : public QObject
     Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged)
 
 public:
+    // Use QObject's constructors (so `Shape { }` in QML can create one).
     using QObject::QObject;
 
+    // Getters: what QML reads.
     QString name() const { return m_name; }
     qreal width() const { return m_width; }
     qreal height() const { return m_height; }
@@ -39,6 +48,9 @@ public:
     QColor fill() const { return m_fill; }
     bool locked() const { return m_locked; }
 
+    // Setters: what QML calls when it writes a property (`shape.width = v`).
+    // Each changes the member only if allowed and different, then emits the
+    // change signal, which updates every binding that reads the property.
     void setName(const QString &name)
     {
         if (set(m_name, name.trimmed().isEmpty() ? QStringLiteral("Untitled") : name.trimmed()))
@@ -46,6 +58,7 @@ public:
     }
     void setWidth(qreal width)
     {
+        // Rounded to a whole pixel and clamped to 8..400 px.
         if (set(m_width, std::clamp(std::round(width), 8.0, 400.0)))
             emit widthChanged();
     }
@@ -82,6 +95,7 @@ public:
         emit lockedChanged();
     }
 
+// One "changed" signal per property; QML bindings listen to these.
 signals:
     void nameChanged();
     void widthChanged();
@@ -93,6 +107,8 @@ signals:
     void lockedChanged();
 
 private:
+    // Writes `value` into `member` unless the shape is locked or nothing would
+    // change; returns whether it wrote. A template, so it works for every type.
     template <typename T>
     bool set(T &member, const T &value)
     {
@@ -102,6 +118,7 @@ private:
         return true;
     }
 
+    // The initial values.
     QString m_name = QStringLiteral("Rectangle");
     qreal m_width = 220;
     qreal m_height = 140;

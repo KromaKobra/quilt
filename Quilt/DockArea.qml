@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+// `import Quilt.Style` gives this file Theme, Surface and the other style types.
 import Quilt.Style
+// The layout engine (a plain JavaScript file), used below as Tree.xxx().
 import "LayoutTree.js" as Tree
 
 // A docking surface. Declare one in your main window and put DockPanels in it:
@@ -14,12 +16,28 @@ import "LayoutTree.js" as Tree
 // That first area is the *main* area: it owns the panels, the configuration
 // below and the shared DockManager. Every pop-out window hosts a secondary
 // DockArea that shares the same manager, so panels move freely between them.
+//
+// HOW IT WORKS, in brief (docs/architecture.md has the long version):
+//   - `root` holds this area's layout tree: plain JS objects from LayoutTree.js.
+//   - Every change goes through mutate(fn): fn returns the new tree, and the
+//     area then brings the screen up to date (_sync).
+//   - `geometry` turns the tree into rectangles (Tree.computeLayout) whenever
+//     the tree or the area's size changes.
+//   - A Repeater creates one DockStack (a tab group on screen) per stack in
+//     the tree; each DockStack positions itself from `geometry`.
+//   - Panels are never created or destroyed here: _placePanels() moves each
+//     DockPanel into its DockStack by changing its `parent`.
+//   - Drags use the platform's drag-and-drop (Drag.Automatic on dragProxy),
+//     and the DropAreas at the bottom receive them.
 Item {
+    // `id: area` lets every child below refer to this DockArea as `area`.
     id: area
 
     // ---------------------------------------------------------------------
     //  Configuration (read from the main area)
 
+    // `default property` means: objects declared directly inside a DockArea
+    // (the DockPanels) are put in this list automatically.
     default property list<DockPanel> panels
 
     // Optional starting layout in LayoutTree's compact JSON form, e.g.
@@ -27,14 +45,16 @@ Item {
     // Panels it doesn't mention are placed by their `area` hint.
     property var defaultLayout: null
 
+    // Colours and sizes for docking. A DockStyle's defaults come from Theme;
+    // an app can override any of them (`style.gap: 1`) or assign a new DockStyle.
     property DockStyle style: DockStyle { }
 
     // Creates pop-out windows. Defaults to DockWindow; supply your own
     // DockWindow { ... } to add menus, toolbars or a different title.
     property Component windowComponent: null
 
-    property bool allowPopOut: true
-    property int windowClosePolicy: Dock.ReturnPanels
+    property bool allowPopOut: true   // false: no pop-out windows at all
+    property int windowClosePolicy: Dock.ReturnPanels   // what closing a pop-out does with its panels (see Dock.qml)
 
     // When set, the layout (including pop-out windows) is saved under this
     // key with QtCore Settings and restored on the next start.
@@ -46,7 +66,10 @@ Item {
     // Shared with every area of this docking system. Only set it yourself
     // when writing a custom pop-out window (see DockWindow).
     property var manager: null
+    // True for the main area (the one in the app's own window). `!!x` turns x
+    // into true/false.
     readonly property bool isMain: !!manager && manager.mainArea === area
+    // The panel the user last clicked in or switched to (any window).
     readonly property var activePanel: manager ? manager.activePanel : null
 
     // Smallest size that fits every docked panel's minimum; bind your
@@ -55,6 +78,8 @@ Item {
     readonly property real minimumHeight: _minimum.height
 
     // Titles of the visible tabs, e.g. for a window title.
+    // A binding written as a block: it returns the visible tab titles joined
+    // with " · ". `s => {...}` is an arrow function, called once per stack.
     readonly property string title: {
         return Tree.stacks(_tree(revision)).map(s => {
             const p = area.panel(s.current);
@@ -62,20 +87,33 @@ Item {
         }).join(" · ");
     }
 
+    // How many tab groups and panels this area shows.
     readonly property int stackCount: Tree.stackIds(_tree(revision)).length
     readonly property int panelCount: Tree.panelIds(_tree(revision)).length
 
     // Main area: emitted after any change to any area's layout.
+    // A `signal` is an event other code can react to. An app writes
+    // `onLayoutChanged: ...` on its DockArea to run code after every change.
     signal layoutChanged()
 
     // ---------------------------------------------------------------------
     //  API (forwards to the shared manager)
+    //
+    // Every area offers the same methods; they act on the whole docking system
+    // (all windows), so they simply call the manager. `manager ? a : b` guards
+    // against the moment before the manager exists.
 
+    // The DockPanel with this id, or null.
     function panel(panelId) { return manager ? manager.panel(panelId) : null; }
+    // Open a panel (if closed), make it the visible tab, raise its window.
     function openPanel(panelId) { if (manager) manager.openPanel(panelId); }
     function closePanel(panelId) { if (manager) manager.closePanel(panelId); }
+    // Move a panel into a new pop-out window; returns that window's DockArea.
     function popOut(panelId) { return manager ? manager.popOut(panelId) : null; }
+    // Maximize the panel's tab group within its window, or restore it.
     function toggleMaximized(panelId) { if (manager) manager.toggleMaximized(panelId); }
+    // Save the whole arrangement (all windows) as a plain JS object; restore
+    // one; or go back to defaultLayout plus the panels' hints.
     function saveLayout() { return manager ? manager.saveLayout() : null; }
     function restoreLayout(state) { return manager ? manager.restoreLayout(state) : false; }
     function resetLayout() { if (manager) manager.resetLayout(); }
@@ -95,73 +133,93 @@ Item {
 
     // ---------------------------------------------------------------------
     //  Internals: the layout tree of this area and its rendering
+    // (Names starting with _ are internal. Others here are used by DockStack,
+    // SplitHandles and DockManager, but aren't meant for applications.)
 
-    property var root: null
+    property var root: null                     // the layout tree (see LayoutTree.js); null when the area is empty
     property int revision: 0                    // bumped on every layout change
-    property string maximizedStackId: ""
-    property bool resizing: false
-    property bool _animate: false
-    property int _geometryRevision: 0
+    property string maximizedStackId: ""        // id of the maximized stack, or "" when none is
+    property bool resizing: false               // true while the user drags a split line
+    property bool _animate: false               // true for a moment after a change, so stacks animate to their new places
+    property int _geometryRevision: 0           // bumped when sizes change without the structure changing (split drags)
     property var _stackItems: ({})              // stackId -> DockStack
     property var _placed: ({})                  // panelIds placed here last time
-    property var _resizeState: null
+    property var _resizeState: null             // the split-line drag in progress (see beginResize)
     property var _target: null                  // current drop target while dragging
-    property bool _dragOver: false
+    property bool _dragOver: false              // a panel drag is over this area
 
+    // A panel's size limits, in the shape LayoutTree's functions expect.
     function _constraints(panelId) {
         const p = panel(panelId);
         return p ? { minimumWidth: p.minimumWidth, minimumHeight: p.minimumHeight,
                      maximumWidth: p.maximumWidth, maximumHeight: p.maximumHeight } : null;
     }
 
+    // The options LayoutTree's layout functions take.
     function _options() {
         return { gap: style.gap, tabHeight: style.tabHeight, constraints: _constraints };
     }
 
+    // Where everything is: Tree.computeLayout's result for this area's size.
+    // Re-evaluated when the tree changes (revision), when a split line moves
+    // (_geometryRevision), or when the area resizes (width, height).
     readonly property var geometry: {
         const o = _options();
         o.maximized = maximizedStackId;
         return Tree.computeLayout(_tree(revision + _geometryRevision), width, height, o);
     }
 
+    // The smallest size the layout fits in; feeds minimumWidth/minimumHeight.
     readonly property var _minimum: Tree.minimumSize(_tree(revision), _options())
 
     // The tree is plain JS data, so bindings can't see it change. They read
     // it through this, passing a revision counter as the dependency.
+    //
+    // How that works: a QML binding re-runs when a property it *read* changes.
+    // Writing `_tree(revision)` reads `revision`, so the binding re-runs every
+    // time mutate() bumps revision, even though `rev` itself is never used.
     function _tree(rev) {
         return root;
     }
 
     // Replaces the tree with fn(tree) and brings the view up to date.
-    // Geometry changes animate unless `animate` is false.
+    // Geometry changes animate unless `animate` is false. This is the ONLY way
+    // the tree changes, so everything that must follow a change is done here.
     function mutate(fn, animate) {
         root = fn(root);
+        // A maximized group that no longer exists can't stay maximized.
         if (maximizedStackId && !Tree.findStack(root, maximizedStackId))
             maximizedStackId = "";
+        // Turn animations on for one animation's length (see animationTimer).
         if (animate !== false && style.animationDuration > 0) {
             _animate = true;
             animationTimer.restart();
         }
+        // Bumping revision re-runs every binding that reads _tree(revision).
         revision += 1;
         _sync();
         if (!manager)
             return;
+        // An emptied pop-out window closes itself (the manager does it shortly).
         if (!isMain && !root)
             manager.scheduleCleanup();
         manager.layoutChanged();
     }
 
+    // Makes a panel the visible tab of its group, and the active panel.
     function setCurrent(panelId) {
         const s = Tree.findStackOf(root, panelId);
         if (!s)
             return;
         if (s.current !== panelId)
+            // `r => { ...; return r; }`: change the stack in place, keep the same root.
             mutate(r => { s.current = panelId; return r; }, false);
         if (manager)
             manager.activePanel = panel(panelId);
     }
 
-    // A fresh snapshot of one stack, for DockStack's bindings.
+    // A fresh snapshot of one stack, for DockStack's bindings. `rev` is unused;
+    // like _tree(rev), passing the revision makes the binding re-run on changes.
     function stackInfo(stackId, rev) {
         const s = Tree.findStack(root, stackId);
         return s ? { panels: s.panels.slice(), current: s.current } : null;
@@ -174,10 +232,14 @@ Item {
         const r = s ? geometry.rects[s.id] : null;
         if (!r)
             return null;
+        // mapToGlobal converts area coordinates to screen coordinates.
         const g = mapToGlobal(r.x, r.y);
         return { x: g.x + 32, y: g.y + 32, width: r.width, height: r.height };
     }
 
+    // Brings the stack items in line with the tree. `stackModel` (a ListModel)
+    // lists the stack ids the Repeater should show; it is changed by id (only
+    // additions and removals), so existing DockStacks are kept, not rebuilt.
     function _sync() {
         const ids = Tree.stackIds(root);
         const want = {};
@@ -194,6 +256,8 @@ Item {
                 stackModel.remove(i);
     }
 
+    // Moves every panel into the DockStack that should show it, and parks the
+    // panels that left this area (see DockManager.parkPanel).
     function _placePanels() {
         const now = {};
         Tree.stacks(root).forEach(s => {
@@ -205,17 +269,25 @@ Item {
                 if (!p)
                     return;
                 now[pid] = true;
+                // Only re-parent when it changed. Re-parenting moves the item, with all its
+                // state, into its new place; nothing is recreated. Anchors are cleared first
+                // so the panel isn't briefly anchored to an item it is no longer inside.
                 if (p.parent !== item.contentHost) {
                     p.anchors.fill = undefined;
                     p.parent = item.contentHost;
                     p.anchors.fill = item.contentHost;
                 }
+                // Internal bookkeeping on the panel: where it is and whether it shows.
                 p._area = area;
                 p._stackId = s.id;
                 p._current = pid === s.current;
+                // Only the current tab of a group is visible.
                 p.visible = p._current;
             });
         });
+        // Panels placed here last time but not now have left this area. If no other
+        // area took them (_area still points here), they were closed: park them.
+        // `for (const pid in obj)` loops over an object's keys.
         for (const pid in _placed) {
             const p = panel(pid);
             if (!now[pid] && p && p._area === area)
@@ -224,11 +296,12 @@ Item {
         _placed = now;
     }
 
-    // ---- split handles ----
+    // ---- split handles (the gaps between panels, dragged to resize) ----
     //
     // Handles that continue each other in a straight line move together (see
     // LayoutTree "Lines of split handles"). `independent` (Ctrl) moves only
-    // the segment under the cursor and turns snapping off.
+    // the segment under the cursor and turns snapping off. SplitHandles.qml
+    // handles the pointer and calls these functions.
 
     // The handle under (x, y), or "".
     function handleAt(x, y) {
@@ -251,6 +324,8 @@ Item {
         let key = handleAt(x, y);
         if (!key)
             return false;
+        // Ctrl-drag: first re-shape the tree so the segment under the pointer is a
+        // handle of its own (if it is part of a longer one), then find it again.
         if (independent) {
             const isolated = Tree.isolateSegment(root, geometry, key);
             if (isolated) {
@@ -258,8 +333,10 @@ Item {
                 key = handleAt(x, y);
             }
         }
+        // The handles to move: one (Ctrl) or the whole line.
         const keys = independent ? [key] : Tree.linkedHandles(geometry, key, { gap: style.gap });
         const opts = _options();
+        // One resize state per handle, recording where things were at the start.
         const states = keys.map(k => {
             const h = geometry.handles[k];
             return Tree.beginResize(root, geometry, h.splitId, h.index, opts);
@@ -267,6 +344,8 @@ Item {
         if (!states.length)
             return false;
         const h = geometry.handles[key];
+        // Everything the drag needs on each move: what moves, which way, where the
+        // line started, and which nearby lines it could snap onto.
         _resizeState = {
             keys: keys,
             states: states,
@@ -285,9 +364,12 @@ Item {
         const r = _resizeState;
         if (!r)
             return;
+        // The distance the whole line may move, then the pointer's distance clamped
+        // to it.
         const range = Tree.lineRange(r.states);
         let d = Math.min(range[1], Math.max(range[0], r.horizontal ? translation.x : translation.y));
         r.snapKey = "";
+        // Snapping: if a candidate line is within snapDistance pixels, jump onto it.
         if (snap) {
             const raw = d;
             let best = style.snapDistance + 0.001;
@@ -300,10 +382,12 @@ Item {
                 }
             });
         }
+        // Apply the move to every handle of the line, then refresh `geometry`.
         Tree.applyLineResize(r.states, d);
         _geometryRevision += 1;
     }
 
+    // The split-line drag ended: tell the manager, so autosave notices.
     function endResize() {
         _resizeState = null;
         resizing = false;
@@ -311,19 +395,37 @@ Item {
             manager.layoutChanged();
     }
 
+    // ---- drag and drop of panels ----
+    //
+    // The sequence (docs/architecture.md "Drag and drop" has the detail):
+    //   1. A tab starts a drag: startDrag() -> manager.beginDrag(), and
+    //      dragProxy's Drag.active = true starts the platform drag loop.
+    //   2. While it moves, the DropArea below calls dragMoved(), which asks
+    //      Tree.hitTest() what a drop here would do and shows a preview.
+    //   3. On release over an area, dropped() hands the target to the manager.
+    //   4. When the platform drag ends, dragProxy's onDragFinished calls
+    //      manager.finishDrag(), which moves the panel (or tears it off).
     // ---- drag and drop ----
 
     // Starts the platform drag for a panel; returns when the drag is over.
+    // Ignore if there is no panel, it can't move, or a drag is already running.
     function startDrag(p, imageUrl, hotSpot) {
         if (!manager || !p || !p.movable || manager.dragPanel)
             return;
         manager.beginDrag(p, area);
+        // What the drag carries: the panel's id, under a Quilt-specific type, so
+        // only Quilt's DropAreas (keys: [...]) react to it.
         dragProxy.Drag.mimeData = { "application/x-quilt-panel": p.panelId };
+        // The picture under the pointer (a snapshot of the panel, from DockStack).
         dragProxy.Drag.imageSource = imageUrl || "";
         dragProxy.Drag.hotSpot = hotSpot || Qt.point(0, 0);
+        // Starting the drag. With Drag.Automatic this hands control to the
+        // platform's drag loop until the drag ends.
         dragProxy.Drag.active = true;
     }
 
+    // Whether this drag is ours: a panel drag of this docking system (and not,
+    // say, of a second copy of the app, which would have its own manager).
     function _ownsDrag(drag) {
         return !!manager && !!manager.dragPanel
             && (!drag.source || drag.source.quiltManager === manager);
@@ -334,6 +436,8 @@ Item {
         const p = manager ? manager.dragPanel : null;
         if (!p)
             return;
+        // Tell the manager where the pointer was last seen, in window coordinates;
+        // on release it uses this to tell "dropped outside" from "cancelled".
         const w = Window.window;
         if (w) {
             const pt = mapToItem(null, x, y);
@@ -350,6 +454,8 @@ Item {
         });
         if (t === null)
             return;                             // over a gap: keep the current target
+        // A non-floatable panel can't land in a pop-out window, and a drop that
+        // would change nothing shows no target.
         if ((!isMain && !p.floatable) || Tree.isNoop(root, p.panelId, t))
             t = null;
         _target = t;
@@ -369,11 +475,14 @@ Item {
         return true;
     }
 
+    // The drag left this area (or ended): hide the preview and edge markers.
     function clearDragState() {
         _target = null;
         _dragOver = false;
     }
 
+    // The rectangle to draw the drop preview in, or null. Over a tab bar it is
+    // a thin vertical bar at the insertion point; otherwise the target's rect.
     readonly property var _previewRect: {
         const t = _target;
         if (!t)
@@ -390,11 +499,17 @@ Item {
     // ---------------------------------------------------------------------
     //  Lifecycle
 
+    // Runs once this DockArea has been created. The first area in an app has no
+    // manager yet: it creates one (becoming the main area), registers its
+    // declared panels, and loads the saved layout (or the default one). A
+    // pop-out's area is given the manager and only registers itself.
     Component.onCompleted: {
         if (manager) {
             manager.registerArea(area);
             return;
         }
+        // `createObject(parent, props)` builds a DockManager from the Component
+        // declared below, setting its mainArea to this area.
         manager = managerComponent.createObject(area, { mainArea: area });
         manager.registerArea(area);
         for (let i = 0; i < panels.length; ++i)
@@ -403,6 +518,7 @@ Item {
             manager.resetLayout();
     }
 
+    // Runs just before this area is destroyed.
     Component.onDestruction: {
         if (!manager)
             return;
@@ -411,27 +527,37 @@ Item {
         manager.unregisterArea(area);
     }
 
+    // Called after the main window's close request: if the window really closed
+    // (nobody cancelled it), shut docking down so pop-outs close and the app can
+    // quit.
     function _mainWindowClosed() {
         const w = Window.window;
         if (manager && (!w || !w.visible))
             manager.shutdown();
     }
 
+    // `Connections` listens to signals of another object (`target`). Here:
+    // the main window's `closing` signal. `area.Window.window` is the window
+    // this item is in (an *attached property*: Window.xxx is available on every
+    // item). For a secondary area, target is null and nothing is listened to.
     Connections {
         target: area.isMain ? area.Window.window : null
         function onClosing() { Qt.callLater(area._mainWindowClosed); }
     }
 
+    // Pass the manager's layoutChanged signal on as this area's own.
     Connections {
         target: area.isMain ? area.manager : null
         function onLayoutChanged() { area.layoutChanged(); }
     }
 
+    // A Component is a template: nothing is created until createObject().
     Component {
         id: managerComponent
         DockManager { }
     }
 
+    // Turns the stacks' move animations off again after one animation's length.
     Timer {
         id: animationTimer
         interval: area.style.animationDuration + 50
@@ -439,14 +565,17 @@ Item {
     }
 
     // ---------------------------------------------------------------------
-    //  Visuals
+    //  Visuals (declared in drawing order: later children are drawn on top,
+    //  unless `z` says otherwise)
 
+    // The background, visible in the gaps between panels.
     Surface {
         anchors.fill: parent
         slot: "canvas"
         fill: area.style.background
     }
 
+    // A hint shown when the area is empty. qsTr() marks text for translation.
     Text {
         anchors.centerIn: parent
         visible: area.root === null
@@ -457,11 +586,14 @@ Item {
         renderType: area.style.textRenderType
     }
 
+    // One DockStack per stack id in stackModel. The Repeater creates a delegate
+    // for each model entry, and destroys it when the entry is removed.
     Repeater {
         model: ListModel { id: stackModel }
         delegate: DockStack {
             area: area
         }
+        // Keep a map from stack id to its DockStack item, for lookups by id.
         onItemAdded: (index, item) => { area._stackItems[(item as DockStack).stackId] = item; }
         onItemRemoved: (index, item) => {
             const id = (item as DockStack).stackId;
@@ -470,6 +602,7 @@ Item {
         }
     }
 
+    // One item that handles every split line of this area (see SplitHandles.qml).
     SplitHandles {
         area: area
         anchors.fill: parent
@@ -477,6 +610,9 @@ Item {
     }
 
     // Drop preview: where the dragged panel will land.
+    // When a new target appears while the preview is already visible, it glides
+    // from the old rectangle to the new one; when it first appears, it fades in
+    // in place (the `fade` Behavior is only enabled once it is visible).
     Rectangle {
         id: preview
         readonly property var r: area._previewRect
@@ -498,6 +634,7 @@ Item {
         border.color: area.style.accent
         opacity: r ? 1 : 0
         visible: opacity > 0
+        // A `Behavior on x` animates every change of x instead of jumping.
         Behavior on opacity { NumberAnimation { duration: Theme.durationFast } }
         Behavior on x { id: fade; NumberAnimation { duration: Theme.durationFast; easing.type: area.style.easing } }
         Behavior on y { enabled: fade.enabled; NumberAnimation { duration: Theme.durationFast; easing.type: area.style.easing } }
@@ -538,10 +675,13 @@ Item {
         }
     }
 
+    // Receives panel drags over this area. `keys` filters by the drag's data
+    // type. The `drag => {...}` handlers receive the drag event as a parameter.
     DropArea {
         anchors.fill: parent
         keys: ["application/x-quilt-panel"]
         onEntered: drag => {
+            // Not our drag: refuse it, so this area shows no preview.
             if (!area._ownsDrag(drag)) {
                 drag.accepted = false;
                 return;
@@ -552,6 +692,7 @@ Item {
         onExited: area.clearDragState()
         onDropped: drop => {
             if (area.dropped())
+                // Accepting the drop tells the platform the drag succeeded (a move).
                 drop.accept(Qt.MoveAction);
             else
                 drop.accepted = false;
@@ -585,12 +726,19 @@ Item {
 
     // Runs the platform drag. It lives as long as the area, so rebuilding
     // tabs never destroys the object that owns an active drag.
+    // `Drag.xxx` are *attached properties*: they make this plain Item the
+    // source of a drag. Drag.Automatic means a real platform drag (the only
+    // kind that can cross windows on Wayland).
     Item {
         id: dragProxy
+        // How DropAreas recognise drags from this docking system (_ownsDrag).
         readonly property var quiltManager: area.manager
         Drag.dragType: Drag.Automatic
         Drag.supportedActions: Qt.MoveAction
         Drag.proposedAction: Qt.MoveAction
+        // Called by the platform when the drag is over, with what happened:
+        // Qt.MoveAction (dropped on a target) or Qt.IgnoreAction (cancelled, or
+        // dropped where nobody accepted it).
         Drag.onDragFinished: dropAction => {
             if (area.manager)
                 area.manager.finishDrag(dropAction);

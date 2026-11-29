@@ -5,6 +5,16 @@ import Quilt.Controls
 
 // The property grid: PropertyRow, Section and Inspector, built by hand and
 // generated from parameter objects.
+//
+// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+//   - The root item is the test's window content.
+//   - Each `Component { id: ... }` is a template for the thing under test;
+//     every test creates a fresh one with make() / createTemporaryObject().
+//   - The `TestCase` runs every function whose name starts with test_, one
+//     after another, once the window is shown (`when: windowShown`). Inside
+//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
+//     verify(), tryCompare() and tryVerify() check the results (the try*
+//     forms wait for something that happens a little later).
 Item {
     id: root
     width: 360
@@ -106,10 +116,14 @@ Item {
     // An item model whose rows each carry a parameter object.
     ListModel { id: objectRows }
 
+    // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         name: "Inspector"
         when: windowShown
 
+        // Creates a fresh copy of a Component for one test. createTemporaryObject()
+        // makes it a child of `root` and destroys it when the test ends, so no test
+        // sees another's leftovers.
         function make(component, properties) {
             const item = createTemporaryObject(component, root, properties || {});
             verify(item);
@@ -117,13 +131,17 @@ Item {
             return item;
         }
 
+        // A fresh parameter object (see `Par` above), destroyed after the test.
         function param(properties) { return createTemporaryObject(par, root, properties); }
 
+        // Types `text` one key at a time, as a user would.
         function type(text) {
             for (const ch of text)
                 keyClick(ch);
         }
 
+        // Every PropertyRow (or Section) under `item`, found by their marker
+        // properties.
         function rowsOf(item, acc) {
             acc = acc || [];
             if (item.label !== undefined && item.control !== undefined && item.visible)

@@ -13,16 +13,29 @@ import Quilt.Style
 //
 // Any item can be the control. To take part in these features it offers
 // what it can of: modified, reset(), activate(), copyText(), pasteText(text).
+//
+// Layout (inside an Inspector; `stacked` puts the label above instead):
+//
+//   ┌gutter┬─ label column (inspector.labelWidth) ─┬─ slot: the control ─────┐
+//   │  ●   │ Opacity                               │ [▓▓▓▓▓▓░░░ 62%]         │
+//   └──────┴───────────────────────────────────────┴─────────────────────────┘
+//
+// The row reads everything it needs from its control through *optional*
+// members: if the control has `modified`, `reset()`, `canScrub`... the row
+// uses them; if not, that feature is simply absent. `_ctl` below is the
+// control untyped so these optional lookups are allowed.
 Item {
     id: row
 
     property string label
     property string description             // tooltip on the label
+    // Whatever is declared inside the row goes into the `slot` item below.
     default property alias content: slot.data
     property var fill                       // stretch the control? Default: the control's `fillsRow`
     property var menu: []                   // extra row-menu entries: { text, enabled, triggered() }
 
     // The control: the first item put in the row (through a Loader, the item it loaded).
+    // `instanceof Loader`: generated rows load their control through a Loader.
     readonly property Item control: {
         const first = slot.children.length > 0 ? slot.children[0] : null;
         return first instanceof Loader ? first.item : first;
@@ -34,6 +47,7 @@ Item {
     property var inspector: null
     property var section: null
 
+    // Read from the control (or its parameter object) for the row menu.
     readonly property var _ctl: control       // untyped, for the optional members
     readonly property var _param: _ctl && _ctl.param ? _ctl.param : null
     readonly property int _state: _param && _param.state !== undefined ? _param.state
@@ -47,8 +61,11 @@ Item {
     property bool _counted: false           // this row is in its section's "modified" tally
     property bool _listed: false            // …and in its "matches the filter" tally
 
+    // Whether `item` has the marker property `marker` set to true.
     function _marked(item: var, marker: string): bool { return item[marker] === true; }
 
+    // Finds the Section and Inspector this row is inside (walking up the
+    // parents) and registers with the section's counts.
     function _findAncestors() {
         let found = null, sec = null;
         for (let p = row.parent; p; p = p.parent) {
@@ -67,7 +84,9 @@ Item {
         _tally(modified, _matches);
     }
 
-    // Keeps the section's counts of modified and filter-matching rows.
+    // Keeps the section's counts of modified and filter-matching rows: adds 1
+    // when this row becomes modified (or matching), removes 1 when it stops.
+    // _counted/_listed remember what this row last contributed.
     function _tally(isModified: bool, isListed: bool) {
         if (section && _counted !== isModified)
             section._modifiedRows += isModified ? 1 : -1;
@@ -77,6 +96,7 @@ Item {
         _listed = isListed && !!section;
     }
 
+    // Opens the row menu at (x, y), creating it on first use.
     function _openMenu(x: real, y: real) {
         if (!control)
             return;
@@ -86,6 +106,7 @@ Item {
 
     visible: _matches
     implicitWidth: 240
+    // Normally one control height (+4); stacked rows add 20 px for the label.
     implicitHeight: (stacked ? 20 : 0) + Math.max(Theme.controlHeight, control ? control.implicitHeight : 0) + 4
     width: parent ? parent.width : implicitWidth
     height: visible ? implicitHeight : 0
@@ -94,6 +115,7 @@ Item {
     Keys.onMenuPressed: _openMenu(Theme.gutter + _labelWidth, height)
 
     // The label is the control's accessible name, unless it was given one.
+    // (_named remembers the name this row set, so it can update it later.)
     property string _named
     function _nameControl() {
         const item = row._ctl;
@@ -105,11 +127,13 @@ Item {
     onControlChanged: _nameControl()
     onLabelChanged: _nameControl()
 
+    // Re-find the section and inspector whenever the row is moved.
     onParentChanged: _findAncestors()
     Component.onCompleted: {
         _findAncestors();
         _nameControl();
     }
+    // Leaving: take this row out of its section's counts.
     Component.onDestruction: _tally(false, false)
     onModifiedChanged: _tally(modified, _matches)
     on_MatchesChanged: _tally(modified, _matches)
@@ -122,6 +146,7 @@ Item {
     }
     HoverHandler { id: rowHover }
 
+    // Right-click anywhere on the row opens the row menu.
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: eventPoint => row._openMenu(eventPoint.position.x, eventPoint.position.y)
@@ -156,6 +181,9 @@ Item {
         Tip { text: qsTr("Reset to default"); shown: dot.containsMouse; pressed: dot.pressed }
     }
 
+    // The label. Clicking it does the control's main action (activate());
+    // dragging it sideways scrubs the control (scrubBegin/By/End), with the
+    // same threshold and direction rule as NumberField.
     MouseArea {
         id: labelArea
         x: Theme.gutter
@@ -230,6 +258,8 @@ Item {
         }
     }
 
+    // Where the control goes: right of the label column (or below the label
+    // when stacked), no wider than the inspector's maximumFieldWidth.
     Item {
         id: slot
         x: row.stacked ? Theme.gutter : Theme.gutter + row._labelWidth
@@ -239,6 +269,8 @@ Item {
         height: row.height - y - 2
     }
 
+    // Stretch the control to the slot's width (when it fills rows), and centre
+    // it vertically. A Binding element sets a property of another object.
     Binding {
         target: row.control
         property: "width"
@@ -252,6 +284,8 @@ Item {
         when: row.control !== null
     }
 
+    // The row menu, created the first time it is opened. Items that don't apply
+    // are hidden (with zero height, so no gap is left).
     Loader {
         id: menuLoader
         active: false
@@ -306,6 +340,7 @@ Item {
                 onTriggered: row._ctl.setExpression("")
             }
             MenuSeparator { visible: row.menu.length > 0; height: visible ? implicitHeight : 0 }
+            // The app's own items (PropertyRow.menu), one MenuItem per entry.
             Instantiator {
                 model: row.menu
                 delegate: MenuItem {

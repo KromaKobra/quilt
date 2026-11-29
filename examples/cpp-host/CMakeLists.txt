@@ -8,6 +8,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(QuiltCppHost LANGUAGES CXX)
 
+# Qt 6.8 or newer, with Qt Quick and Qt Quick Controls.
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2)
 qt_standard_project_setup(REQUIRES 6.8)
 
@@ -15,6 +16,8 @@ qt_standard_project_setup(REQUIRES 6.8)
 # build directory; keeping it "Quilt" keeps Qt's tooling happy.)
 add_subdirectory(../../Quilt Quilt)
 
+# The program, and its own QML module "CppHost": Main.qml, plus the C++ type
+# Shape (shape.h), which QML_ELEMENT makes available to QML as `Shape`.
 qt_add_executable(quilt-cpp-host main.cpp)
 qt_add_qml_module(quilt-cpp-host
     URI CppHost

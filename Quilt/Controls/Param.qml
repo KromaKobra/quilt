@@ -2,6 +2,9 @@ import QtQml
 
 // The states a value can be in, e.g. `paramState: Param.Driven`.
 // See "Parameter states" in docs/controls.md.
+//
+// Like Dock.qml, an otherwise empty object that exists to hold an enum.
+// Controls compare `state === Param.Driven` etc.
 QtObject {
     enum State {
         Normal,     // an ordinary, editable value

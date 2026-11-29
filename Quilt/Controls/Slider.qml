@@ -11,6 +11,10 @@ import Quilt.Style
 // Grabbing the thumb drags it without a jump. Pressing the track moves the
 // thumb there and keeps dragging. Esc cancels. With a defaultValue the track
 // shows a tick there and the thumb snaps to it (hold Ctrl to pass freely).
+//
+// Built on the plain T.Control (not Qt's T.Slider) so the value goes through
+// ValueEdit like every other control. The groove is a Track and the handle a
+// Thumb (both Quilt.Style). A MouseArea handles pressing and dragging.
 T.Control {
     id: control
 
@@ -18,9 +22,11 @@ T.Control {
     property real from: 0
     property real to: 1
     property real stepSize: 0               // 0: continuous
-    property int orientation: Qt.Horizontal
-    property bool live: true
+    property int orientation: Qt.Horizontal // Qt.Horizontal or Qt.Vertical
+    property bool live: true                // false: one `edited` at the end of a drag
 
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -32,9 +38,11 @@ T.Control {
     readonly property bool modified: edit.modified
     readonly property bool fillsRow: true
     readonly property bool horizontal: orientation === Qt.Horizontal
-    readonly property bool pressed: mouse.pressed && !_cancelled
+    readonly property bool pressed: mouse.pressed && !_cancelled   // the user is dragging (and hasn't cancelled)
+    // Where the value sits along the track, 0..1.
     readonly property real position: to > from ? Math.min(1, Math.max(0, (Number(edit.shown) - from) / (to - from))) : 0
 
+    // The edit transaction (see ValueEdit.qml).
     signal editStarted()
     signal edited(real value)
     signal editFinished(bool committed)
@@ -56,11 +64,13 @@ T.Control {
     function valueAt(fraction: real): real { return _snap(from + (to - from) * fraction); }
 
     readonly property bool _locked: edit.readOnly || edit.driven || !enabled
-    readonly property real _thumb: 12
+    readonly property real _thumb: 12   // the thumb's size in pixels
+    // How far the thumb's centre can travel: the track minus one thumb.
     readonly property real _travel: (horizontal ? availableWidth : availableHeight) - _thumb
-    property real _grab: 0
-    property bool _cancelled: false
+    property real _grab: 0   // where on the thumb it was grabbed, so it doesn't jump to the pointer
+    property bool _cancelled: false   // Esc was pressed during the drag: ignore the rest of it
 
+    // Clamps to the range and rounds to the step.
     function _snap(v: real): real {
         let s = Math.min(to, Math.max(from, v));
         if (stepSize > 0)
@@ -68,6 +78,8 @@ T.Control {
         return parseFloat(s.toPrecision(12));
     }
 
+    // One keyboard or wheel step: stepSize (or 1% of the range), x10 with Shift,
+    // x0.1 with Ctrl.
     function _step(n: int, modifiers: int) {
         if (_locked || edit.mixed)
             return;
@@ -79,10 +91,13 @@ T.Control {
 
     // Where along the track (0..1) a pointer position is.
     function _fraction(x: real, y: real): real {
+        // `along`: the distance from the start of the track (from the bottom, for a
+        // vertical slider).
         const along = horizontal ? x - leftPadding : (height - bottomPadding) - y;
         return _travel > 0 ? Math.min(1, Math.max(0, (along - _grab - _thumb / 2) / _travel)) : 0;
     }
 
+    // Moves the value to where the pointer is.
     function _drag(x: real, y: real, modifiers: int) {
         let v = valueAt(_fraction(x, y));
         const d = Number(edit.defaultValue);
@@ -107,6 +122,7 @@ T.Control {
     Accessible.onIncreaseAction: increase()
     Accessible.onDecreaseAction: decrease()
 
+    // Arrow keys step; Home/End jump to the ends; Esc cancels a drag.
     Keys.onPressed: event => {
         const up = event.key === Qt.Key_Right || event.key === Qt.Key_Up;
         if (up || event.key === Qt.Key_Left || event.key === Qt.Key_Down) {
@@ -157,6 +173,7 @@ T.Control {
 
         Thumb {
             id: thumb
+            // The thumb grows by 2 px when hovered or pressed.
             property real grow: mouse.containsMouse || mouse.pressed ? 2 : 0
             x: (control.horizontal ? control.position * control._travel
                                    : (parent.width - control._thumb) / 2) - grow / 2
@@ -172,6 +189,7 @@ T.Control {
         }
     }
 
+    // Press, drag, release. `preventStealing`: no Flickable may take the drag.
     MouseArea {
         id: mouse
         anchors.fill: parent
@@ -195,6 +213,8 @@ T.Control {
             if (pressed && !control._cancelled)
                 control._drag(event.x, event.y, event.modifiers);
         }
+        // Release commits (unless cancelled) and drops focus, so a later wheel turn
+        // over the slider scrolls the panel instead of changing it.
         onReleased: {
             edit.end(!control._cancelled);
             control.focus = false;
@@ -205,6 +225,8 @@ T.Control {
         }
     }
 
+    // The wheel steps only while the slider has keyboard focus; whole notches
+    // only (see NumberField's WheelHandler).
     WheelHandler {
         enabled: control.activeFocus && !control._locked
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -221,5 +243,6 @@ T.Control {
 
     Tip { text: edit.message; shown: mouse.containsMouse; pressed: mouse.pressed }
 
+    // The value plumbing (see ValueEdit.qml).
     ValueEdit { id: edit; owner: control; live: control.live }
 }

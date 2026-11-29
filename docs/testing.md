@@ -340,6 +340,77 @@ Run `qml6 -I . examples/sandbox.qml` and go through the list. Do it on each plat
 
 Tests are ordinary [Qt Quick Test](https://doc.qt.io/qt-6/qtquicktest-index.html) files named `tst_*.qml` in `tests/`.
 
+### How a test file works
+
+If you haven't seen Qt Quick Test before, this is the shape of almost every file in `tests/` (trimmed from `tst_number_field.qml`):
+
+```qml
+import QtQuick
+import QtTest                                  // Qt Quick Test: TestCase, compare(), mouseClick(), …
+import Quilt.Controls
+
+Item {                                         // the window's content while the tests run
+    id: root
+    width: 420; height: 400
+
+    property real m: 10                        // stands in for the application's data
+    property var log: []                       // what the control's signals reported
+
+    Component {                                // a template of the thing under test
+        id: bound
+        NumberField {
+            width: 200
+            value: root.m
+            onEditStarted: root.log.push("start")
+            onEdited: v => { root.log.push(v); root.m = v; }
+            onEditFinished: committed => root.log.push(committed ? "commit" : "cancel")
+        }
+    }
+
+    TestCase {
+        name: "NumberField"                    // results are reported as NumberField::test_…
+        when: windowShown                      // start once the window exists
+
+        function init() {                      // runs before every test
+            root.m = 10;
+            root.log = [];
+        }
+
+        // Every function named test_… is one test. (This one, simplified, is
+        // test_escape_cancels_a_drag in the real file.)
+        function test_escape_cancels_a_drag() {
+            const field = createTemporaryObject(bound, root);   // a fresh field, destroyed after the test
+            mousePress(field, 50, 12);                           // simulate the user: press…
+            for (let x = 51; x <= 93; ++x)
+                mouseMove(field, x, 12, -1, Qt.LeftButton);      // …drag 43 px to the right…
+            verify(root.m !== 10);                               // (the value changed)
+            keyClick(Qt.Key_Escape);                             // …press Esc…
+            mouseRelease(field, 93, 12);                         // …and let go
+            compare(root.m, 10);                                 // the value is back
+            compare(root.log.filter(e => typeof e === "string"), ["start", "cancel"]);
+        }
+    }
+}
+```
+
+The functions available inside a `TestCase`:
+
+| Function | What it does |
+|---|---|
+| `compare(actual, expected)` | Fails the test unless the two are equal (arrays and objects are compared element by element) |
+| `verify(condition)` | Fails the test unless `condition` is true |
+| `tryCompare(obj, "prop", value)`, `tryVerify(() => cond)` | The same, but keep retrying for a few seconds: for things that happen a little later (animations, `Qt.callLater`, popups opening) |
+| `mousePress`, `mouseMove`, `mouseRelease`, `mouseClick`, `mouseWheel` | Simulated pointer input, at a position inside an item |
+| `keyClick(key)`, `keyPress`, `keyRelease` | Simulated keys (`Qt.Key_Escape`, or a character such as `"a"`) |
+| `createTemporaryObject(component, parent, props)` | Creates an object for this test only; it is destroyed when the test ends |
+| `wait(ms)` | Lets time pass (prefer `tryVerify` where possible) |
+| `ignoreWarning(pattern)` | Declares a warning the next call is expected to print |
+| `init()`, `cleanup()`, `initTestCase()` | Run before each test, after each test, and once before all of them |
+
+`tst_layout_tree.qml` and `tst_expression.qml` need no window: their root is the `TestCase` itself and they call plain functions.
+
+### Rules of thumb
+
 - **Pure model tests** import `../Quilt/LayoutTree.js` directly and need no window (see `tst_layout_tree.qml`). A `shape()` helper that prints trees as `row(tabs[a*,b],tabs[c*])` makes expectations readable.
 - **Component tests** wrap a `DockArea` in a `Component`. They create a fresh one per test with `createTemporaryObject(component, root)`; temporary objects, including their pop-out windows, are destroyed after each test. Set `style.animationDuration: 0` so geometry is final immediately.
 - **Drags:** see [What can't be automated](#what-cant-be-automated). Drops are applied via `Qt.callLater`, so check results with `tryVerify` / `tryCompare`.

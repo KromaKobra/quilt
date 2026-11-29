@@ -7,6 +7,11 @@ pragma ComponentBehavior: Bound
 //
 // The left column is an Inspector built by hand. The right column holds the
 // controls that live outside a property grid.
+//
+// Every control here follows the same pattern: its value is bound to a
+// property of `shape` (the "document"), and `onEdited` writes the new value
+// back. A few controls at the right have no handler: they work like stock
+// controls, keeping whatever the user sets.
 import QtQuick
 import Quilt.Controls
 
@@ -17,13 +22,14 @@ ApplicationWindow {
     minimumWidth: 640
     minimumHeight: 420
     visible: true
-    frameless: true
+    frameless: true   // no system title bar: the TitleBar below draws one
     title: "Quilt controls"
 
     // The "document" the controls edit.
     QtObject {
         id: shape
         property string name: "Cube"
+        // Qt.vector3d(x, y, z), Qt.vector2d(x, y): QML's vector value types.
         property vector3d position: Qt.vector3d(120, 48, 0)
         property real rotation: 45
         property vector2d scale: Qt.vector2d(1.5, 1.5)
@@ -36,10 +42,13 @@ ApplicationWindow {
         property bool shadows: true
         property int segments: 12
         property real frequency: 440
+        // JS Date months count from 0: 10 is November.
         property date due: new Date(2026, 10, 12, 14, 30)
         property string notes: "Drag a number sideways to change it.\nClick it to type. Arithmetic works: 2*pi, +=10."
     }
 
+    // The window's title bar, with menus. Checkable Actions are bound to the
+    // theme's state, so their ticks always show the truth.
     menuBar: TitleBar {
         Menu {
             title: "File"
@@ -49,16 +58,20 @@ ApplicationWindow {
             title: "View"
             Action { text: "Dark theme"; checkable: true; checked: Theme.dark; onTriggered: Theme.dark = !Theme.dark }
             Action { text: "High contrast"; checkable: true; checked: Theme.controlBorder.a > 0
+                     // "High contrast": an outline around every control (Theme.controlBorder);
+                     // `.a` is the colour's opacity, so `a > 0` means "an outline is set".
                      onTriggered: Theme.controlBorder = Theme.controlBorder.a > 0 ? "transparent" : Theme.textTertiary }
             MenuSeparator { }
             Action { text: "No motion"; checkable: true; checked: Theme.reduceMotion; onTriggered: Theme.reduceMotion = !Theme.reduceMotion }
         }
     }
 
+    // Two columns side by side: the inspector (left) and the rest (right).
     Row {
         anchors { fill: parent; margins: Theme.gap }
         spacing: Theme.gap
 
+        // The left column: a panel-coloured rectangle holding an Inspector.
         Rectangle {
             width: 340
             height: parent.height
@@ -77,6 +90,7 @@ ApplicationWindow {
                     title: "Transform"
                     PropertyRow {
                         label: "Position"
+                        // A VectorField edits a vector3d and hands back a vector3d.
                         VectorField { value: shape.position; defaultValue: Qt.vector3d(0, 0, 0); onEdited: v => shape.position = v }
                     }
                     PropertyRow {
@@ -85,6 +99,7 @@ ApplicationWindow {
                     }
                     PropertyRow {
                         label: "Scale"
+                        // `linkable`/`linked`: the chain toggle; while linked, X and Y scale together.
                         VectorField { value: shape.scale; defaultValue: Qt.vector2d(1, 1); linkable: true; linked: true; step: 0.01; onEdited: v => shape.scale = v }
                     }
                 }
@@ -93,6 +108,7 @@ ApplicationWindow {
                     title: "Appearance"
                     PropertyRow {
                         label: "Opacity"
+                        // Stored 0..1, shown and typed as 0..100 %.
                         NumberField { value: shape.opacity; defaultValue: 1; from: 0; to: 1; displayScale: 100; suffix: "%"; onEdited: v => shape.opacity = v }
                     }
                     PropertyRow {
@@ -111,8 +127,11 @@ ApplicationWindow {
                     }
                     PropertyRow {
                         label: "Style"
+                        // `fill: false`: don't stretch this control to the column's width.
                         fill: false
                         SegmentedButton {
+                            // Options as objects: shown text, stored value, and a tooltip each.
+                            // `exclusive: false`: independent toggles; the value is a list.
                             model: [{ text: "B", value: "bold", tip: "Bold" }, { text: "I", value: "italic", tip: "Italic" },
                                     { text: "U", value: "underline", tip: "Underline" }]
                             exclusive: false
@@ -126,12 +145,15 @@ ApplicationWindow {
                     }
                 }
 
+                // A section switched on and off by the Switch in its header; while off, its
+                // rows are dimmed and don't take input (contentEnabled).
                 Section {
                     title: "Shadows"
                     contentEnabled: shape.shadows
                     accessory: Switch { checked: shape.shadows; onEdited: v => shape.shadows = v }
                     PropertyRow {
                         label: "Segments"
+                        // A stepper: whole numbers between 3 and 64, with − and + buttons.
                         NumberField { value: shape.segments; integer: true; minimum: 3; maximum: 64; steppers: true; onEdited: v => shape.segments = v }
                     }
                     PropertyRow {
@@ -149,6 +171,7 @@ ApplicationWindow {
                     }
                 }
 
+                // Every parameter state, set by hand with plain properties.
                 Section {
                     title: "States"
                     PropertyRow { label: "Driven"; NumberField { value: shape.rotation / 2; suffix: "°"; paramState: Param.Driven; expression: "rotation / 2"; message: "Follows Rotation" } }
@@ -163,6 +186,7 @@ ApplicationWindow {
             }
         }
 
+        // The right column: controls used outside a property grid.
         Rectangle {
             width: parent.width - 340 - Theme.gap
             height: parent.height
@@ -188,6 +212,7 @@ ApplicationWindow {
 
                 Row {
                     spacing: 16
+                    // A Slider bound to the same value as the Opacity field: move either one.
                     Slider { width: 220; from: 0; to: 1; value: shape.opacity; defaultValue: 1; onEdited: v => shape.opacity = v }
                     Label { anchors.verticalCenter: parent.verticalCenter; dim: true; text: Math.round(shape.opacity * 100) + "%" }
                     Slider { width: 160; from: 0; to: 10; stepSize: 1; value: 4 }
@@ -195,6 +220,8 @@ ApplicationWindow {
 
                 Row {
                     spacing: 18
+                    // Knobs: a frequency, a plain 0..1, a bipolar pan (-1..1), a driven one, and
+                    // one that always shows its value.
                     Knob { text: "Cutoff"; from: 20; to: 20000; step: 10; decimals: 0; suffix: " Hz"; value: shape.frequency; onEdited: v => shape.frequency = v }
                     Knob { text: "Reso"; value: 0.35; defaultValue: 0.5 }
                     Knob { text: "Pan"; from: -1; to: 1; bipolar: true; value: -0.3 }

@@ -16,17 +16,23 @@ import Quilt.Style
 // provides the window buttons, moving and resizing. A theme draws the
 // canvas with its `canvas` painter and may lay an `overlay` over the whole
 // window, popups included.
+//
+// Built on T.ApplicationWindow (Qt's template: a window with `header`,
+// `footer` and `menuBar` slots). Everything here is look; behaviour is Qt's.
 T.ApplicationWindow {
     id: window
 
     property bool frameless: false
 
+    // Window flags: FramelessWindowHint asks the system for no title bar/border.
     flags: frameless ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
     color: Theme.canvas
 
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSize
 
+    // A palette is the set of colours Qt's stock controls draw with. Filling it
+    // from the theme makes any Qt Quick Controls inside this window match Quilt.
     palette {
         window: Theme.canvas
         windowText: Theme.text
@@ -49,13 +55,16 @@ T.ApplicationWindow {
         toolTipText: Theme.text
     }
 
+    // The background: a Surface (Quilt.Style) so a theme can redraw it.
     background: Surface {
         slot: "canvas"
         fill: Theme.canvas
     }
 
+    // Behind a modal popup the window is dimmed; behind others, nothing.
     T.Overlay.modal: Rectangle { color: Theme.alpha(Theme.canvas, 0.6) }
     T.Overlay.modeless: Item { }
 
+    // A theme's overlay painter, if any (see Quilt/Style/WindowOverlay.qml).
     WindowOverlay { }
 }

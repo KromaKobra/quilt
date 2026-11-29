@@ -17,20 +17,28 @@ import Quilt.Style
 // draws minimize, maximize and close, and lets the window be resized from
 // its edges. With the system's title bar left on, it is simply a menu bar
 // (and shows no title, unless you give it one).
+//
+// Layout:  [icon][menus][leading]  ····· title ·····  [trailing][– □ ×]
+// (the window buttons move to the left on macOS). Moving, maximizing and
+// resizing are handed to the window system (startSystemMove/Resize), which
+// works on every platform, Wayland included.
 Item {
     id: bar
 
+    // Menus declared inside the TitleBar go into the MenuBar below.
     default property alias menus: menuBar.contentData
     property string title: frameless ? window.title : ""    // with the system's title bar, that shows it
     property url icon                           // a small image at the far left
     property alias leading: leadingSlot.data    // your items after the menus
     property alias trailing: trailingSlot.data  // your items before the window buttons
     property color color: Theme.canvas
-    property bool windowButtons: frameless
-    property bool buttonsOnLeft: Qt.platform.os === "osx"
+    property bool windowButtons: frameless      // show minimize/maximize/close (defaults to: the window is frameless)
+    property bool buttonsOnLeft: Qt.platform.os === "osx"   // the buttons' side; macOS puts them on the left
     property real resizeMargin: 5               // how far in from the edge a frameless window resizes
 
+    // The window this bar is in (`Window.window` is an attached property).
     readonly property var window: Window.window
+    // `window.flags & Qt.FramelessWindowHint`: tests one bit of the flags.
     readonly property bool frameless: !!window && (window.flags & Qt.FramelessWindowHint) !== 0
     readonly property bool maximized: !!window && (window.visibility === Window.Maximized
                                                    || window.visibility === Window.FullScreen)
@@ -47,6 +55,7 @@ Item {
     implicitWidth: leftSide.width + rightSide.width + 120
     implicitHeight: Theme.titleBarHeight
 
+    // The bar's background: a Surface, so a theme can redraw it.
     Surface {
         anchors.fill: parent
         slot: "bar"
@@ -62,6 +71,7 @@ Item {
         }
         DragHandler {
             target: null
+            // Starting a drag hands the window to the system to move.
             onActiveChanged: if (active && bar.window) bar.window.startSystemMove()
         }
     }
@@ -69,6 +79,7 @@ Item {
     Text {
         id: titleText
         // Centred in the window when there is room, otherwise between the two sides.
+        // `room`: the space between the left and right groups.
         readonly property real room: rightSide.x - leftSide.width - 24
         readonly property real centred: (bar.width - width) / 2
         x: Math.round(Math.max(leftSide.width + 12, Math.min(centred, rightSide.x - width - 12)))
@@ -85,6 +96,7 @@ Item {
         renderType: Theme.textRenderType
     }
 
+    // The left group: icon, menus, then the app's leading items.
     Row {
         id: leftSide
         anchors.verticalCenter: parent.verticalCenter
@@ -116,6 +128,7 @@ Item {
         }
     }
 
+    // The right group: the app's trailing items.
     Row {
         id: rightSide
         anchors.verticalCenter: parent.verticalCenter
@@ -156,6 +169,7 @@ Item {
         }
     }
 
+    // One window button: fills the bar's height; close turns red on hover.
     component WindowButton: Item {
         id: button
         property string glyph
@@ -189,6 +203,7 @@ Item {
         HoverHandler { id: buttonHover }
         TapHandler {
             id: tap
+            // The click counts only if released over the button.
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: button.clicked()
         }
@@ -200,11 +215,14 @@ Item {
     Item {
         id: frame
         objectName: "resizeFrame"
+        // Lives in the window's content item (not in the bar), on top, covering the
+        // whole window. Only the thin Grips along the edges take presses.
         parent: bar.Window.contentItem
         anchors.fill: parent
         z: 100000
         visible: bar.frameless && !bar.maximized
 
+        // The frameless window's 1 px outline.
         Rectangle {
             anchors.fill: parent
             color: "transparent"
@@ -212,6 +230,8 @@ Item {
             border.color: Theme.border
         }
 
+        // One resize grip: an edge or a corner. `edges` combines Qt.LeftEdge,
+        // Qt.TopEdge, ... with `|` for a corner. The cursor shows the direction.
         component Grip: MouseArea {
             required property int edges
             acceptedButtons: Qt.LeftButton
@@ -224,6 +244,8 @@ Item {
         readonly property real m: bar.resizeMargin
         readonly property real c: bar.resizeMargin * 2.4   // corners reach further along each edge
 
+        // Four edges, then four corners (corners are 2.4 times as long, so easier
+        // to hit).
         Grip { edges: Qt.TopEdge; x: frame.c; width: frame.width - 2 * frame.c; height: frame.m }
         Grip { edges: Qt.BottomEdge; x: frame.c; y: frame.height - frame.m; width: frame.width - 2 * frame.c; height: frame.m }
         Grip { edges: Qt.LeftEdge; y: frame.c; width: frame.m; height: frame.height - 2 * frame.c }

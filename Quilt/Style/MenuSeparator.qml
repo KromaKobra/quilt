@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Templates as T
 
+// A thin horizontal line between groups of rows in a Menu. Built on the
+// T.MenuSeparator template; the line itself is a Rule (see Rule.qml).
 T.MenuSeparator {
     id: control
 

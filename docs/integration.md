@@ -2,6 +2,8 @@
 
 This guide takes you from an empty window to a fully dockable tool UI. A complete API reference for docking is at the end. For the controls, the property grid, the theme and parameters, see the [controls guide](controls-guide.md).
 
+> **New here?** [Getting started](getting-started.md) walks through a complete small app first. Words such as *stack*, *split line* or *hint* are defined in the [glossary](glossary.md); how docking works inside is in [architecture](architecture.md) and the [code tour](code-tour.md).
+
 - [Requirements](#requirements)
 - [1. Add Quilt to your project](#1-add-quilt-to-your-project)
 - [2. Your first dock layout](#2-your-first-dock-layout)

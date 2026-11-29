@@ -8,9 +8,14 @@ import Quilt.Style
 //     Flickable { ScrollBar.vertical: ScrollBar { } }
 //
 // Set policy: ScrollBar.AlwaysOn to keep it visible.
+//
+// Built on T.ScrollBar (Qt's template: `size` is the visible fraction of the
+// content, `position` where it is scrolled to, `active` while scrolling).
 T.ScrollBar {
     id: control
 
+    // Whether to show it now: always (AlwaysOn), or when there is something to
+    // scroll and it is being used or hovered.
     readonly property bool _shown: policy === T.ScrollBar.AlwaysOn
                                    || (policy === T.ScrollBar.AsNeeded && size < 1.0 && (active || hovered || pressed))
 
@@ -25,6 +30,7 @@ T.ScrollBar {
         implicitWidth: 6
         implicitHeight: 6
         opacity: control._shown ? 1 : 0
+        // Appearing is immediate; disappearing waits 700 ms, then fades.
         Behavior on opacity {
             SequentialAnimation {
                 PauseAnimation { duration: control._shown ? 0 : 700 }

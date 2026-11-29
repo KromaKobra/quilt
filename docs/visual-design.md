@@ -1,6 +1,6 @@
-# Visual design plan
+# Visual design
 
-This is how Quilt's panels and controls look, and why. It began as a plan; everything in it is now implemented, and the token values below are the ones in `Quilt/Style/Theme.qml`. It covers what was wrong with the old look, the direction taken, the tokens that define it, and how to check it.
+This is how Quilt's panels and controls look, and why. It began as a plan; everything in it is now implemented, and the token values below are Quilt's own look, the defaults in `Quilt/Style/ThemeSpec.qml` (which `Quilt/Style/Theme.qml` reads them from). Other themes change the values but keep the roles and rules described here. It covers what was wrong with the old look, the direction taken, the tokens that define it, and how to check it.
 
 For what the controls *do*, see [controls.md](controls.md). For what is in the project, see [scope.md](scope.md).
 

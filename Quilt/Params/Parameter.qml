@@ -1,4 +1,5 @@
 import QtQuick
+// Quilt.Controls provides Param (the state enum) used below.
 import Quilt.Controls
 
 // One value of your application, described so that an inspector can show
@@ -10,12 +11,20 @@ import Quilt.Controls
 // Read `value`. It is the entered value, or the expression's result while
 // an expression is set. Every Quilt control accepts one as `param:`, and
 // Inspector { model: … } builds rows from a list of them.
+//
+// A Parameter is a *parameter object* in the sense of docs/controls-guide.md
+// §6: it has the members controls look for (value, setValue, defaultValue,
+// state, expression, setExpression, message, reference, readOnly, beginEdit,
+// endEdit). The evaluating is done by its ParameterSet, not here: when its
+// value or expression changes, it tells the set (_valueChanged,
+// _expressionChanged), and the set updates every parameter that depends on it.
 QtObject {
     id: parameter
 
     // ---- what it is
 
     property string name                    // unique in its ParameterSet; what expressions call it
+    // The label defaults to the last part of the name: "cube.width" -> "width".
     property string label: name.split(".").pop()
     property string type                    // number, int, bool, string, enum, color, vector, date, …
     property string group                   // the inspector section it belongs to
@@ -24,18 +33,26 @@ QtObject {
 
     // ---- its value
 
+    // The current value. While an expression is set, the set writes the
+    // expression's result here.
     property var value: 0
-    property var defaultValue
+    property var defaultValue               // enables the modified marker and Reset to Default
     property string expression              // "" when the value is not driven
-    property bool readOnly: false
+    property bool readOnly: false           // controls show it but don't let the user change it
 
+    // The state controls show (see Quilt/Controls/Param.qml): invalid when the
+    // last expression failed, driven while an expression is set.
     readonly property int state: _error !== "" ? Param.Invalid
                                : expression !== "" ? Param.Driven : Param.Normal
+    // The tooltip: the error, or "= expression".
     readonly property string message: _error !== "" ? _error
                                     : expression !== "" ? "= " + expression : ""
     readonly property string reference: name    // what "Copy Reference" copies
 
     // ---- hints for its control; leave unset to take the control's defaults
+    // Each is copied by a generated Inspector onto the control of the same
+    // property name (see Inspector._applyHints). `var` so that "unset"
+    // (undefined) can be told apart from 0 or false.
 
     property var from                       // numbers: NumberField, Slider, VectorField
     property var to
@@ -72,9 +89,11 @@ QtObject {
     // ---- what controls call
 
     // Sets a plain value. This replaces an expression, if there was one.
+    // (What a control calls when the user edits the value.)
     function setValue(v) {
         if (readOnly)
             return;
+        // _settingValue stops onValueChanged (below) from notifying the set twice.
         _settingValue = true;
         if (expression !== "")
             expression = "";
@@ -87,12 +106,14 @@ QtObject {
     }
 
     // Makes the value follow an expression; "" goes back to a plain value.
+    // The set reacts through onExpressionChanged below.
     function setExpression(text) {
         if (readOnly)
             return;
         expression = String(text).trim();
     }
 
+    // Back to the default value, with no expression.
     function reset() {
         if (readOnly)
             return;
@@ -107,6 +128,8 @@ QtObject {
         edited(value);
     }
 
+    // A control began / ended an edit transaction: passed on to the set's
+    // signals, where the application connects its undo stack.
     function beginEdit() {
         if (parameterSet)
             parameterSet.editStarted(parameter);
@@ -119,11 +142,12 @@ QtObject {
 
     // ---- internals
 
-    property string _error
-    property bool _settingValue: false
-    property bool _evaluating: false
+    property string _error   // why the last expression failed, or ""
+    property bool _settingValue: false   // true while setValue/reset write `value` themselves
+    property bool _evaluating: false   // true while the set writes an expression's result
 
-    // A number from an expression, as this parameter's kind of value.
+    // A number from an expression, as this parameter's kind of value: a bool
+    // parameter gets true/false (non-zero is true), an int one a whole number.
     function _coerce(v) {
         if (type === "bool" || typeof value === "boolean")
             return typeof v === "number" ? v !== 0 : !!v;
@@ -132,6 +156,8 @@ QtObject {
         return v;
     }
 
+    // The expression changed (from setExpression, or set directly): the set
+    // re-parses it and re-evaluates.
     onExpressionChanged: {
         if (parameterSet)
             parameterSet._expressionChanged(parameter);

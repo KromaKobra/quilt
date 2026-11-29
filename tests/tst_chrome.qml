@@ -5,6 +5,18 @@ import Quilt.Controls
 
 // The supporting pieces: buttons, menus, tooltips, the title bar, scroll
 // and progress indicators, and the theme itself.
+//
+// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+//   - The root item is the test's window content.
+//     Its properties stand in for an application's data, and `log`
+//     records what the controls' transaction signals reported.
+//   - Each `Component { id: ... }` is a template for the thing under test;
+//     every test creates a fresh one with make() / createTemporaryObject().
+//   - The `TestCase` runs every function whose name starts with test_, one
+//     after another, once the window is shown (`when: windowShown`). Inside
+//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
+//     verify(), tryCompare() and tryVerify() check the results (the try*
+//     forms wait for something that happens a little later).
 Item {
     id: root
     width: 480
@@ -78,22 +90,29 @@ Item {
     Component { id: progress; ProgressBar { width: 200 } }
     Component { id: busy; BusyIndicator { } }
 
+    // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         name: "Chrome"
         when: windowShown
 
+        // Runs before every test function: reset the stand-in app data and the log.
         function init() {
             root.grid = false;
             root.clicks = 0;
             root.log = [];
         }
 
+        // Creates a fresh copy of a Component for one test. createTemporaryObject()
+        // makes it a child of `root` and destroys it when the test ends, so no test
+        // sees another's leftovers.
         function make(component, properties) {
             const item = createTemporaryObject(component, root, properties || {});
             verify(item);
             return item;
         }
 
+        // Searches the item tree under `item` for the first item where
+        // predicate(item) is true (depth-first), or returns null.
         function find(item, predicate) {
             if (predicate(item))
                 return item;
@@ -248,6 +267,7 @@ Item {
 
         // ---- the title bar
 
+        // Opens a test window holding a TitleBar, and waits until it is shown.
         function openWindow(properties) {
             const win = createTemporaryObject(windowComponent, root, properties || {});
             verify(win);
@@ -256,6 +276,7 @@ Item {
             return win;
         }
 
+        // Finds an item of the title bar by its text.
         function barItem(win, text) {
             return find(win.bar, i => i.text === text && String(i).indexOf("MenuBarItem") === 0);
         }

@@ -9,6 +9,8 @@
 set -eu
 cd "$(dirname "$0")"
 
+# Find Qt's tool directory by asking whichever Qt query tool is installed.
+# `${QT_BIN:-}` is shell for "QT_BIN, or empty if unset".
 if [ -z "${QT_BIN:-}" ]; then
     for tool in "qtpaths6 --query" "qtpaths --query" "qmake6 -query" "qmake -query"; do
         if QT_BIN="$($tool QT_INSTALL_BINS 2>/dev/null)" && [ -n "$QT_BIN" ]; then
@@ -33,6 +35,7 @@ trap 'rm -rf "$XDG_CONFIG_HOME"' EXIT
 echo "== qmllint"
 # Any message fails the run. (qmllint's own exit code can't be used for that:
 # -W 0 also counts warnings it decides not to print.)
+# lint FILES...: run qmllint on the files; any output at all fails the run.
 lint() {
     if ! out="$("$QT_BIN/qmllint" -I . "$@" 2>&1)" || [ -n "$out" ]; then
         printf '%s\n' "$out" >&2

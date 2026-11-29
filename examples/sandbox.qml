@@ -13,6 +13,18 @@ pragma ComponentBehavior: Bound
 //            Press Play: the disc's rotation is driven by the timeline.
 // Window     The title bar, its menus and the window buttons are Quilt's.
 //            Edit > Undo takes back one edit, however long the drag was.
+//
+// HOW THE PIECES CONNECT
+//   - The document is a ParameterSet (`params`): one Parameter per value,
+//     named "shape.property" (cube.rotation, disc.fill, ...).
+//   - The Viewport and Outliner draw the shapes by reading those values
+//     (valueOf()). Clicking selects; `selection` lists the selected shapes.
+//   - The Inspector is generated: `inspected` holds one MergedParameter per
+//     property name, merging that property across the selected shapes.
+//   - Undo: the ParameterSet reports every edit's start and end; `history`
+//     snapshots params.save() before each edit and restores it on undo.
+//   - Docking: the DockArea at the bottom holds every panel, with an
+//     explicit defaultLayout and a custom pop-out window.
 import QtQuick
 import Quilt
 import Quilt.Controls
@@ -33,12 +45,14 @@ ApplicationWindow {
     //  The document: three shapes, each a handful of parameters.
 
     readonly property var shapes: ["cube", "disc", "card"]
-    property var selection: ["cube"]
-    property int frame: 0
-    property bool seamless: false
-    property var savedLayout: null
-    property int documentCount: 0
+    property var selection: ["cube"]   // the ids of the selected shapes
+    property int frame: 0   // the timeline's current frame
+    property bool seamless: false   // View > Seamless Panels
+    property var savedLayout: null   // File > Save Layout keeps it here
+    property int documentCount: 0   // for naming new documents
 
+    // Selects a shape. With `add` (Ctrl held) it toggles the shape in the
+    // selection, keeping the selection in the order of `shapes`.
     function select(id: string, add: bool) {
         if (!add)
             selection = [id];
@@ -48,11 +62,14 @@ ApplicationWindow {
             selection = shapes.filter(s => s === id || selection.indexOf(s) >= 0);
     }
 
+    // The value of one property of one shape, e.g. valueOf("cube", "fill").
     function valueOf(id: string, key: string): var {
         const p = params.find(id + "." + key);
         return p ? p.value : undefined;
     }
 
+    // The document. Each Parameter's extra properties (from, to, suffix, ...)
+    // are hints the generated Inspector copies onto the row's control.
     ParameterSet {
         id: params
 
@@ -81,8 +98,8 @@ ApplicationWindow {
 
         Parameter { name: "card.name"; label: "Name"; type: "string"; value: "Card" }
         Parameter { name: "card.position"; label: "Position"; group: "Transform"; type: "vector"; value: Qt.vector2d(190, -70); step: 1; decimals: 1 }
-        // Linked: the card is always half as wide as the cube, and twice as tall as that.
         Parameter { name: "card.size"; label: "Size"; group: "Transform"; type: "vector"; value: Qt.vector2d(70, 110); labels: ["W", "H"]; minimum: 4; step: 1; decimals: 1; linkable: true }
+        // Linked: the card's rotation is always half the cube's.
         Parameter { name: "card.rotation"; label: "Rotation"; group: "Transform"; value: 0; defaultValue: 0; from: 0; to: 360; wrap: true; suffix: "°"; decimals: 1
                     expression: "cube.rotation / 2" }
         Parameter { name: "card.opacity"; label: "Opacity"; group: "Appearance"; value: 1; defaultValue: 1; from: 0; to: 1; displayScale: 100; suffix: "%"; decimals: 0 }
@@ -95,18 +112,23 @@ ApplicationWindow {
         onEditFinished: (parameter, committed) => history.end(committed)
     }
 
+    // The timeline's frame, copied into a parameter so expressions can use it.
     onFrameChanged: params.find("time.frame").value = frame
 
     // What the Inspector shows: each parameter of the selected shapes, merged
     // so that several shapes can be edited at once.
     readonly property var parameterKeys: ["name", "position", "size", "rotation", "opacity", "fill", "radius", "visible"]
     property var inspected: []
+    // An Instantiator creates one MergedParameter per property name; each merges
+    // that property across the selected shapes. When the selection changes,
+    // each MergedParameter's `sources` update by themselves (a binding).
     Instantiator {
         model: window.parameterKeys
         delegate: MergedParameter {
             required property string modelData
             sources: window.selection.map(id => params.find(id + "." + modelData))
         }
+        // Collect the created objects into `inspected`, in order.
         onObjectAdded: (index, object) => {
             const list = window.inspected.slice();
             list[index] = object;
@@ -114,14 +136,18 @@ ApplicationWindow {
         }
     }
 
-    // A minimal undo stack on top of the transaction signals.
+    // A minimal undo stack on top of the transaction signals. Each entry is a
+    // whole snapshot of the document (params.save()); cheap enough for a demo.
     QtObject {
         id: history
         property var undoStack: []
         property var redoStack: []
         property var pending: null
 
+        // An edit began: remember the document as it was.
         function begin() { pending = params.save(); }
+        // The edit ended: keep the snapshot as an undo step, if it was committed
+        // and actually changed something. A new edit clears the redo stack.
         function end(committed: bool) {
             if (pending && committed && JSON.stringify(pending) !== JSON.stringify(params.save())) {
                 undoStack = undoStack.concat([pending]);
@@ -129,6 +155,7 @@ ApplicationWindow {
             }
             pending = null;
         }
+        // Undo: save the present for redo, then restore the last snapshot.
         function undo() {
             if (!undoStack.length)
                 return;
@@ -150,6 +177,7 @@ ApplicationWindow {
 
     // Four panels in quadrants, for trying split lines: drag the middle
     // lines, Ctrl-drag one half, drag it back close to the other half.
+    // Done by restoring a hand-written layout (the same format as saveLayout()).
     function gridDemo() {
         const shown = ["viewport", "inspector", "timeline", "notes"];
         dock.restoreLayout({
@@ -161,6 +189,7 @@ ApplicationWindow {
         });
     }
 
+    // Creates a new panel at runtime and registers it (docs/integration.md §9).
     function newDocument() {
         documentCount += 1;
         const p = documentComponent.createObject(dock, {
@@ -178,6 +207,7 @@ ApplicationWindow {
 
         Menu {
             title: "&File"
+            // "&File": the & marks F as the Alt+F mnemonic.
             Action { text: "New Document"; shortcut: StandardKey.New; onTriggered: window.newDocument() }
             MenuSeparator { }
             Action { text: "Save Layout"; onTriggered: window.savedLayout = dock.saveLayout() }
@@ -199,6 +229,8 @@ ApplicationWindow {
             Menu {
                 id: panelsMenu
                 title: "Panels"
+                // The Panels submenu: one checkable item per registered panel, generated
+                // from the manager's panel list (docs/integration.md §6).
                 Instantiator {
                     model: dock.manager ? dock.manager.panelOrder : []
                     delegate: MenuItem {
@@ -209,6 +241,8 @@ ApplicationWindow {
                         checked: !!panel && panel.isOpen
                         onTriggered: {
                             if (panel.isOpen) panel.close(); else panel.open();
+                            // Clicking set `checked` by hand, which removes its binding; this puts the
+                            // binding back so the tick keeps following the panel.
                             checked = Qt.binding(() => !!panel && panel.isOpen);   // keep following the panel
                         }
                     }
@@ -229,6 +263,7 @@ ApplicationWindow {
         }
     }
 
+    // The template for runtime-created document panels (see newDocument()).
     Component {
         id: documentComponent
         DockPanel {
@@ -248,7 +283,8 @@ ApplicationWindow {
         id: dock
         anchors.fill: parent
 
-        // The "Seamless" look is the same tokens with other values.
+        // The "Seamless" look is the same tokens with other values: no gaps, no
+        // corners, and the hairline colour showing through 1 px gaps.
         style.gap: window.seamless ? 1 : Theme.gap
         style.radius: window.seamless ? 0 : Theme.radius
         style.background: window.seamless ? Theme.border : Theme.canvas
@@ -270,7 +306,8 @@ ApplicationWindow {
             ]
         })
 
-        // Pop-out windows get the same title bar, without menus.
+        // Pop-out windows get the same title bar, without menus. The root must be a
+        // DockWindow (docs/integration.md §8).
         windowComponent: Component {
             DockWindow {
                 id: popout
@@ -285,6 +322,7 @@ ApplicationWindow {
             title: "Viewport"
             minimumWidth: 240
             minimumHeight: 160
+            // Theme.well: the colour for an app's own canvas inside a panel.
             background: Theme.well
 
             Item {
@@ -292,8 +330,11 @@ ApplicationWindow {
                 anchors.fill: parent
                 clip: true
 
+                // Clicking empty space clears the selection.
                 TapHandler { onTapped: window.selection = [] }
 
+                // One rectangle per shape, drawn from its parameters. Positions are
+                // relative to the panel's centre.
                 Repeater {
                     model: window.shapes
                     delegate: Rectangle {
@@ -313,6 +354,7 @@ ApplicationWindow {
                         opacity: window.valueOf(modelData, "opacity") ?? 1
                         visible: window.valueOf(modelData, "visible") !== false
 
+                        // The selection outline.
                         Rectangle {
                             anchors { fill: parent; margins: -4 }
                             radius: parent.radius + 4
@@ -356,6 +398,8 @@ ApplicationWindow {
                     }
                 }
 
+                // A counter that keeps counting while the panel is dragged, popped out and
+                // back: proof that panels are moved, not recreated.
                 Label {
                     anchors { left: parent.left; bottom: parent.bottom; margins: 12 }
                     dim: true
@@ -384,6 +428,7 @@ ApplicationWindow {
             panelId: "outliner"
             title: "Outliner"
             area: Dock.Left
+            // The outliner: one row per shape; click to select, Ctrl+click to add.
             ListView {
                 anchors { fill: parent; topMargin: 6; bottomMargin: 6 }
                 clip: true
@@ -428,6 +473,7 @@ ApplicationWindow {
             panelId: "layout"
             title: "Layout JSON"
             area: Dock.Left
+            // Shows the current layout as JSON, refreshed after every layout change.
             TextArea {
                 id: layoutJson
                 anchors { fill: parent; margins: 8 }
@@ -449,6 +495,7 @@ ApplicationWindow {
             maximumWidth: 44                    // fixed width
             closable: false
             tabbable: false                     // its own group, with a plain title bar
+            // A narrow tool strip.
             Column {
                 anchors.horizontalCenter: parent.horizontalCenter
                 topPadding: 8
@@ -465,6 +512,8 @@ ApplicationWindow {
             title: "Inspector"
             area: Dock.Right
             minimumWidth: 160
+            // The generated inspector: rows built from the merged parameters of the
+            // selection (or none, with "Nothing selected").
             Inspector {
                 anchors.fill: parent
                 model: window.selection.length > 0 ? window.inspected : []
@@ -487,6 +536,7 @@ ApplicationWindow {
             panelId: "status"
             title: "Status (pinned)"
             area: Dock.Right
+            // A panel that can't be moved, popped out or closed.
             movable: false
             floatable: false
             closable: false
@@ -510,6 +560,7 @@ ApplicationWindow {
             Row {
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 12 }
                 spacing: 12
+                // Play/Pause: a Timer advances the frame 25 times a second (every 40 ms).
                 Button {
                     width: 64
                     text: playing.running ? "Pause" : "Play"
@@ -538,6 +589,7 @@ ApplicationWindow {
             panelId: "console"
             title: "Console"
             area: Dock.Bottom
+            // The console: logs layout changes and every edit.
             ListView {
                 id: log
                 anchors { fill: parent; margins: 8 }
@@ -550,6 +602,7 @@ ApplicationWindow {
                     font.family: "monospace"
                     font.pixelSize: Theme.fontSizeSmall
                 }
+                // Adds a line (with the time) and keeps at most 200.
                 function note(text: string) {
                     logModel.append({ line: new Date().toLocaleTimeString() + "  " + text });
                     if (logModel.count > 200)
@@ -573,6 +626,7 @@ ApplicationWindow {
             panelId: "palette"
             title: "Palette"
             area: Dock.Right
+            // Closed at start; open it from View > Panels.
             openOnStart: false
             Grid {
                 anchors { fill: parent; margins: 12 }
@@ -601,6 +655,7 @@ ApplicationWindow {
             }
         }
 
+        // The help panel: opened by Help > Gestures and Shortcuts.
         DockPanel {
             panelId: "help"
             title: "Help"

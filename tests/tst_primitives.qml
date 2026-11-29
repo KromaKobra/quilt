@@ -5,6 +5,16 @@ import Quilt.Controls
 
 // The hosts controls draw through (Face, Surface, FocusRing, …): Quilt's
 // own colours, and what a theme's painters get from them.
+//
+// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+//   - The root item is the test's window content.
+//   - Each `Component { id: ... }` is a template for the thing under test;
+//     every test creates a fresh one with make() / createTemporaryObject().
+//   - The `TestCase` runs every function whose name starts with test_, one
+//     after another, once the window is shown (`when: windowShown`). Inside
+//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
+//     verify(), tryCompare() and tryVerify() check the results (the try*
+//     forms wait for something that happens a little later).
 Item {
     id: root
     width: 400
@@ -36,6 +46,7 @@ Item {
     Component { id: fieldComponent; TextField { width: 120; text: "abc" } }
     Component { id: numberComponent; NumberField { width: 120; value: 5; from: 0; to: 10 } }
 
+    // The theme painter a host created (its `_painted` child), or null.
     function painterOf(host) {
         for (const c of host.children)
             if (c.objectName === "painter")
@@ -43,10 +54,12 @@ Item {
         return null;
     }
 
+    // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         name: "Primitives"
         when: windowShown
 
+        // Runs after every test function: put shared state (the theme) back.
         function cleanup() {
             Theme.spec = Theme.quilt;
             Theme.dark = true;

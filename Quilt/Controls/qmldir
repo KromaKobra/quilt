@@ -1,3 +1,8 @@
+# qmldir: the table of contents of the Quilt.Controls module, read when an
+# app writes `import Quilt.Controls`. Each line maps a type name to its file;
+# `singleton` types have one shared instance; `internal` types are only for
+# files inside this module. See Quilt/Style/qmldir for the format.
+#
 module Quilt.Controls
 
 # Theme, Icon, Menu, MenuItem, MenuSeparator and ToolTip come along with

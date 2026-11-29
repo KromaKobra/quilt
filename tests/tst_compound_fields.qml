@@ -3,6 +3,18 @@ import QtTest
 import Quilt.Controls
 
 // VectorField, ColorField (with its picker) and DateField.
+//
+// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+//   - The root item is the test's window content.
+//     Its properties stand in for an application's data, and `log`
+//     records what the controls' transaction signals reported.
+//   - Each `Component { id: ... }` is a template for the thing under test;
+//     every test creates a fresh one with make() / createTemporaryObject().
+//   - The `TestCase` runs every function whose name starts with test_, one
+//     after another, once the window is shown (`when: windowShown`). Inside
+//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
+//     verify(), tryCompare() and tryVerify() check the results (the try*
+//     forms wait for something that happens a little later).
 Item {
     id: root
     width: 520
@@ -49,10 +61,12 @@ Item {
         }
     }
 
+    // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         name: "CompoundFields"
         when: windowShown
 
+        // Runs before every test function: reset the stand-in app data and the log.
         function init() {
             root.position = Qt.vector3d(1, 2, 3);
             root.pair = [10, 20];
@@ -62,19 +76,26 @@ Item {
             root.log = [];
         }
 
+        // Creates a fresh copy of a Component for one test. createTemporaryObject()
+        // makes it a child of `root` and destroys it when the test ends, so no test
+        // sees another's leftovers.
         function make(component, properties) {
             const item = createTemporaryObject(component, root, properties || {});
             verify(item);
             return item;
         }
 
+        // Types `text` one key at a time, as a user would.
         function type(text) {
             for (const ch of text)
                 keyClick(ch);
         }
 
+        // The transaction signals from the log, without the values in between
+        // (e.g. ["start", "commit"]).
         function signals() { return root.log.filter(x => x !== "edit"); }
 
+        // A colour as lowercase hex text, for comparing colours.
         function hex(c) { return c.toString().toLowerCase(); }
 
         // ---- VectorField
@@ -229,6 +250,7 @@ Item {
             compare(f.copyText(), "#112233");
         }
 
+        // Opens a ColorField's picker and waits until it has opened.
         function openPicker(f) {
             mouseClick(f, 12, 12);              // the swatch
             verify(f.pickerOpen);

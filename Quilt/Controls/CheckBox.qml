@@ -8,10 +8,14 @@ import Quilt.Style
 //
 // A mixed selection (paramState: Param.Mixed) shows a dash; clicking it
 // turns the property on for everything.
+//
+// Built on T.CheckBox (Qt's template: click and Space handling, focus,
+// accessibility). The box is drawn by CheckIndicator (Quilt.Style).
 T.CheckBox {
     id: control
 
-    // Parameter state. See docs/controls.md.
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null                    // a parameter object; replaces the properties below
     property var defaultValue                   // enables the modified marker and reset()
     property int paramState: Param.Normal
@@ -21,6 +25,7 @@ T.CheckBox {
     property bool acceptsExpressions: false
     readonly property bool modified: edit.modified
 
+    // The edit transaction (see ValueEdit.qml). A click emits all three at once.
     signal editStarted()
     signal edited(bool value)
     signal editFinished(bool committed)
@@ -30,6 +35,7 @@ T.CheckBox {
     function setExpression(text: string) { edit.setExpression(text); }  // "" removes it
     // What clicking the row label does.
     function activate() { control.forceActiveFocus(Qt.MouseFocusReason); control._toggle(); }
+    // The value as text for the row menu's Copy / Paste.
     function copyText(): string { return control.checked ? "true" : "false"; }
     function pasteText(text: string) {
         const t = text.trim().toLowerCase();
@@ -37,6 +43,8 @@ T.CheckBox {
             edit.instant(t === "true" || t === "1");
     }
 
+    // The one place a click changes the value: a mixed box becomes ticked,
+    // otherwise it flips. Read-only and driven boxes ignore clicks.
     function _toggle() {
         if (!edit.readOnly && !edit.driven)
             edit.instant(edit.mixed ? true : !control.checked);
@@ -55,9 +63,12 @@ T.CheckBox {
 
     // The template must not flip the box by itself: every change goes
     // through `edit`, so the box always shows the application's value.
+    // `nextCheckState` is the template's hook for "what does a click change the
+    // state to?"; answering "the current state" makes a click change nothing.
     nextCheckState: function() { return control.checkState; }
     onClicked: control._toggle()
 
+    // The box (see Quilt/Style/CheckIndicator.qml).
     indicator: CheckIndicator {
         x: control.leftPadding
         y: Math.round((control.height - height) / 2)
@@ -69,9 +80,11 @@ T.CheckBox {
         hovered: control.hovered
         pressed: control.down
         readOnly: edit.readOnly
+        // `visualFocus` is true for keyboard focus only, so a click shows no ring.
         focused: control.visualFocus
     }
 
+    // The label to the right of the box.
     contentItem: Text {
         leftPadding: control.indicator.width + control.spacing
         visible: control.text !== ""
@@ -85,5 +98,6 @@ T.CheckBox {
 
     Tip { text: edit.message; shown: control.hovered; pressed: control.down }
 
+    // The value plumbing (see ValueEdit.qml); here it edits `checked`.
     ValueEdit { id: edit; owner: control; name: "checked"; fallback: false }
 }

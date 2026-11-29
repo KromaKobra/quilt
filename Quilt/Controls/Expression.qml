@@ -12,6 +12,10 @@ import "Expr.js" as Expr
 // Syntax: + - * / % ^, comparisons, && || !, cond ? a : b, functions (min,
 // max, clamp, abs, round, floor, ceil, sqrt, pow, sin, cos, tan, rad, deg,
 // lerp, …), the constants pi, tau and e, names, and units (5cm, 90deg).
+//
+// A singleton (one shared instance; `pragma Singleton` above), so an app
+// calls Expression.evaluate(...) without declaring anything. It is a thin,
+// typed front for the functions in Expr.js, which do the work.
 QtObject {
     // Evaluates what a user typed. options: { resolve(name), units, current }.
     // Returns { ok, value, error }.

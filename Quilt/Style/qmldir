@@ -1,3 +1,11 @@
+# qmldir: the table of contents of the Quilt.Style module.
+# QML reads this file when an app writes `import Quilt.Style`. Each line maps a
+# type name to the file that defines it ("Theme 1.0 Theme.qml" means: the type
+# `Theme`, available since version 1.0, is defined in Theme.qml).
+#   - `singleton` marks a type with exactly one shared instance (Theme).
+#   - `internal` marks a type that only files inside this module may use.
+# Every other line is public: an app can use that type after importing.
+
 module Quilt.Style
 
 # Design tokens

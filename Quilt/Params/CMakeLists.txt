@@ -1,6 +1,8 @@
 # Quilt.Params: the optional reference parameter engine. Built from
 # ../CMakeLists.txt.
 
+# Only used when building Quilt into a C++ app with CMake (docs/integration.md
+# §1, option B). Lists the module's files for Qt's QML compiler.
 qt_add_library(quiltparams STATIC)
 qt_add_qml_module(quiltparams
     URI Quilt.Params

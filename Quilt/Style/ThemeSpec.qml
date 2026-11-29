@@ -1,6 +1,14 @@
 import QtQuick
 import QtQuick.Shapes
 
+// ThemeSpec: a theme, as data. Where Theme (the singleton) is what everything
+// READS, a ThemeSpec is what a theme author WRITES. Theme's tokens are bound
+// to whichever ThemeSpec is in Theme.spec.
+//
+// Most colours here are written `dark ? "#darkValue" : "#lightValue"`. The
+// `cond ? a : b` operator picks a when cond is true, otherwise b; because it
+// is a binding, each colour switches automatically when `dark` changes.
+//
 // One complete theme: every token's value, how the interface moves and
 // feels, and the painters for anything that tokens can't describe. The
 // defaults are Quilt's own look; a theme overrides what it changes:
@@ -18,11 +26,15 @@ import QtQuick.Shapes
 // it. Leave a value marked "derived" undefined to have Theme compute it from
 // the other tokens, as Quilt's own look does.
 QtObject {
+    // `enum` declares named constants, used as ThemeSpec.Both, ThemeSpec.Bar, ...
+    // Modes: which of dark/light the theme supports.
     enum Modes { Both, DarkOnly, LightOnly }
+    // Caret: the shape of the text cursor in fields.
     enum Caret { Line, Bar, Block, Underline }
+    // KnobDrag: which pointer movement turns a Knob.
     enum KnobDrag { Vertical, Either, Rotary }
 
-    // About the theme
+    // --- About the theme (shown in theme pickers; not used for drawing) ---------
     property string name: "Quilt"
     property string description: "Quiet chrome: the interface is the quietest thing on screen, and the user's values are the brightest."
     property string question            // the UX question the theme is there to answer
@@ -34,6 +46,7 @@ QtObject {
     // Whether the interface is dark. Set by Theme, from Theme.dark.
     property bool dark: true
 
+    // --- Colours (see docs/visual-design.md for what each role is for) -----------
     // Surfaces, from furthest to nearest
     property color canvas: dark ? "#0e0f12" : "#e4e6ea"
     property color surface: dark ? "#1a1c20" : "#fafafb"
@@ -61,6 +74,8 @@ QtObject {
     property color danger: "#e5484d"
     property color dangerInk: "white"
 
+    // Declared `var` rather than `color` so they can be left undefined: a `color`
+    // property always holds some colour, and Theme needs to know "not set".
     // Derived: undefined lets Theme compute them
     property var selection              // accent at 18%
     property var textSelection          // accent at 38%
@@ -102,6 +117,7 @@ QtObject {
     property int durationLayout: 160
     property int easing: Easing.OutCubic
 
+    // Sizes in pixels. Sizes sit on a 4 px grid.
     property real controlHeight: 24
     property real rowHeight: 28
     property real tabHeight: 32
@@ -112,6 +128,7 @@ QtObject {
     property real controlPadding: 8
     property real glyphSize: 12
 
+    // Behaviour switches; see the matching tokens in Theme.qml.
     property bool hoverReveal: true     // dock buttons show on hover only
     property bool hoverFadeIn: false    // hover fades in as well as out
     property real pressTravel: 0        // pixels a pressed button's face moves down
@@ -120,6 +137,8 @@ QtObject {
     property bool drawIn: false         // painters may animate in when they first appear
     property var sounds: null           // what Quilt.Themes plays for each Feedback event
 
+    // `readonly property Skins skins: Skins { }` creates one Skins object that
+    // belongs to this spec. A theme fills its slots with `skins.field: Component {...}`.
     // Painters
     readonly property Skins skins: Skins { }
 }

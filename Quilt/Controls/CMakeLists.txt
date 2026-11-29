@@ -1,11 +1,17 @@
 # Quilt.Controls: the value controls, the property grid and the window
 # chrome. Built from ../CMakeLists.txt.
 
+# Only needed when building Quilt into a C++ app with CMake (see
+# docs/integration.md §1, option B); loading QML from the folder ignores it.
+# The two properties mark which files are singletons and which are internal,
+# the same information the qmldir file gives (keep the two in step).
 set_source_files_properties(Expression.qml ColorHistory.qml Clipboard.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(ValueEdit.qml FieldFrame.qml Caret.qml ColorPicker.qml PressOutside.qml
     PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
 
+# A static library holding the compiled module. qt_add_qml_module lists
+# every file of the module; Qt's tools then precompile the QML and embed it.
 qt_add_library(quiltcontrols STATIC)
 qt_add_qml_module(quiltcontrols
     URI Quilt.Controls

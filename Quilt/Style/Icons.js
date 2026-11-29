@@ -1,9 +1,16 @@
 .pragma library
 
+// Icons.js: Quilt's glyph table, a shared library (see Paint.js for what
+// `.pragma library` means) used by Icon.qml.
+//
 // Quilt's glyphs: SVG path data on a 12 x 12 grid, drawn as 1.3 px strokes
 // with round caps and joins. One shared table, so an Icon costs no more
 // than its path.
 
+// Glyph name -> SVG path. Coordinates are on a 12 x 12 grid. In SVG path
+// data, `M x y` moves the pen, `L x y` draws a line to a point, `H x` / `V y`
+// draw horizontal / vertical lines, `A ...` draws an arc, `C ...` a curve and
+// `Z` closes the shape. A dot is a line of length 0.01 (e.g. "M 6 6 H 6.01").
 const paths = {
     // window and panel chrome
     "close": "M 2.5 2.5 L 9.5 9.5 M 9.5 2.5 L 2.5 9.5",
@@ -68,13 +75,17 @@ const paths = {
 // Glyphs made of dots need a heavier stroke to read at all.
 const dotted = { "more": true, "grip": true };
 
-// `overrides` is a theme's own name → path table (Theme.icons).
+// Returns the path for `name`, or "" for an unknown name. `overrides` is a
+// theme's own name → path table (Theme.icons) and wins over Quilt's.
 function path(name, overrides) {
+    // `hasOwnProperty.call(obj, name)` asks "does obj itself have this key?". A
+    // plain `obj[name]` would also find built-in names such as "toString".
     if (overrides && Object.prototype.hasOwnProperty.call(overrides, name))
         return overrides[name];
     return Object.prototype.hasOwnProperty.call(paths, name) ? paths[name] : "";
 }
 
+// The names of every built-in glyph.
 function names() {
     return Object.keys(paths);
 }

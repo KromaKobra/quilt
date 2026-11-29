@@ -1,3 +1,7 @@
+# qmldir: the table of contents of the optional Quilt.Params module, read
+# when an app writes `import Quilt.Params`. See Quilt/Style/qmldir for the
+# format.
+#
 module Quilt.Params
 
 Parameter 1.0 Parameter.qml

@@ -3,6 +3,18 @@ import QtTest
 import Quilt.Controls
 
 // TextField and TextArea: commit on Enter or focus loss, revert on Esc.
+//
+// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+//   - The root item is the test's window content.
+//     Its properties stand in for an application's data, and `log`
+//     records what the controls' transaction signals reported.
+//   - Each `Component { id: ... }` is a template for the thing under test;
+//     every test creates a fresh one with make() / createTemporaryObject().
+//   - The `TestCase` runs every function whose name starts with test_, one
+//     after another, once the window is shown (`when: windowShown`). Inside
+//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
+//     verify(), tryCompare() and tryVerify() check the results (the try*
+//     forms wait for something that happens a little later).
 Item {
     id: root
     width: 420
@@ -34,21 +46,27 @@ Item {
         }
     }
 
+    // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         name: "TextFields"
         when: windowShown
 
+        // Runs before every test function: reset the stand-in app data and the log.
         function init() {
             root.name = "Cube";
             root.log = [];
         }
 
+        // Creates a fresh copy of a Component for one test. createTemporaryObject()
+        // makes it a child of `root` and destroys it when the test ends, so no test
+        // sees another's leftovers.
         function make(component, properties) {
             const item = createTemporaryObject(component, root, properties || {});
             verify(item);
             return item;
         }
 
+        // Types `text` one key at a time, as a user would.
         function type(text) {
             for (const ch of text)
                 keyClick(ch);

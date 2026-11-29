@@ -20,13 +20,25 @@ import Quilt.Style
 //
 // The user can drag the boundary between labels and values. In a narrow
 // panel the rows restack with the label on top.
+//
+// HOW IT IS BUILT. An Item holding a Flickable (the scrolling view) around
+// a Column (the rows, stacked). Two ways to fill the Column:
+//   1. Hand-written: rows declared inside the Inspector land in the Column
+//      (the `default property alias content` below).
+//   2. Generated: with `model` set, a Repeater builds one Section per group
+//      and one GeneratedRow per parameter (see "generated rows" below).
+// Rows find their Inspector by walking up their parents looking for
+// `isQuiltInspector`, and read `labelWidth`, `stacked`, `filter` from it.
 Item {
     id: inspector
 
+    // `default property alias content: column.data`: whatever is declared
+    // inside an Inspector goes into the Column below.
     default property alias content: column.data
 
     // Width of the label column. Follows the panel until the user drags it.
     property real labelWidth: _autoLabelWidth
+    // The automatic width: 38% of the width (less the gutter), 80..200 px.
     readonly property real _autoLabelWidth: Math.round(Math.min(200, Math.max(80, (width - Theme.gutter) * 0.38)))
     property real maximumFieldWidth: 280    // controls stop growing here
     property real stackBelow: 200           // narrower than this, labels go above their controls
@@ -42,14 +54,15 @@ Item {
     property var model: null
     property var delegates: ({})
 
-    readonly property bool stacked: width < stackBelow
-    readonly property bool isQuiltInspector: true
+    readonly property bool stacked: width < stackBelow   // too narrow: rows put the label above the control
+    readonly property bool isQuiltInspector: true  // lets rows recognise their Inspector (see PropertyRow.qml)
     readonly property alias contentY: flick.contentY
     readonly property alias contentHeight: flick.contentHeight
     readonly property int count: _params.length    // generated rows
 
     // Scrolls so that `item` (somewhere inside) can be seen.
     function reveal(item: Item) {
+        // Where the item's top is, in the Column's coordinates (= scroll position).
         const top = item.mapToItem(column, 0, 0).y;
         const max = Math.max(0, flick.contentHeight - flick.height);
         if (top < flick.contentY + 4)
@@ -59,14 +72,26 @@ Item {
     }
 
     // ---- generated rows
+    //
+    // From `model`, the inspector works out:
+    //   _params   the parameter objects, as a plain list
+    //   _shape    each parameter's [group, kind of control]
+    //   _groups   the parameters, grouped by section
+    //   _layout   the sections and the kind of each row: what to BUILD
+    // _layout is only replaced when its JSON text (_signature) changes. Choosing
+    // another object of the same type gives the same signature, so the rows
+    // stay; each row just looks up its (new) parameter in _groups.
+    //
+    // The hint names a generated row copies from its parameter onto its control.
 
     readonly property var _hintNames: ["from", "to", "minimum", "maximum", "step", "stepSize", "decimals", "integer",
         "suffix", "displayScale", "wrap", "logarithmic", "steppers", "units", "exclusive", "alpha", "swatches",
         "labels", "linkable", "mode", "seconds", "placeholderText", "minimumLines", "maximumLines", "live", "options"]
 
     // The parameter objects, whatever kind of model they came in.
+    // An item model (ListModel, C++ model) has no `length`; arrays and lists do.
     readonly property bool _itemModel: !!model && typeof model === "object" && typeof model.length !== "number"
-    property var _adapted: []
+    property var _adapted: []   // the item model's rows, turned into parameter objects (see RowAdapter)
     readonly property var _params: {
         if (_itemModel)
             return _adapted;
@@ -89,10 +114,12 @@ Item {
     // position and open sections, and just points them at new parameters.
     on_ShapeChanged: {
         const groups = [];
+        // `forEach((p, i) => ...)`: p is the element, i its index.
         _params.forEach((p, i) => {
             const name = _shape[i][0];
             let g = groups.find(x => x.name === name);
             if (!g)
+                // `groups.push(g = {...})` creates the group, stores it in g, and adds it.
                 groups.push(g = { name: name, params: [], rows: [] });
             g.params.push(p);
             g.rows.push(_shape[i][1]);
@@ -106,6 +133,8 @@ Item {
         }
     }
 
+    // The kind of control a parameter asks for: its `control`, else its `type`,
+    // else guessed from the value.
     function _kind(p): string {
         const named = p.control || p.type;
         if (named)
@@ -114,6 +143,8 @@ Item {
         return typeof v === "boolean" ? "bool" : typeof v === "string" ? "string" : "number";
     }
 
+    // The Component that builds the control for a kind: the app's own (from
+    // `delegates`) first, otherwise Quilt's.
     function _component(kind: string): Component {
         if (delegates && delegates[kind])
             return delegates[kind];
@@ -153,6 +184,7 @@ Item {
     }
 
     // Copies the hints onto the row's control and hands it the parameter.
+    // `loader.applied` remembers which hints were applied last time.
     function _applyHints(loader: Loader, p, hints) {
         if (!loader.item || !p)
             return;
@@ -166,6 +198,8 @@ Item {
             }
         }
         const item = loader.item;
+        // Set each hint on the control if the control has a property of that name
+        // (`name in item`). The "options" hint goes to a control's `model`.
         for (const h in hints) {
             const name = h === "options" ? "model" : h;
             if (name in item && item[name] !== hints[h])
@@ -176,6 +210,7 @@ Item {
             item.param = p;
     }
 
+    // One Component per kind of control, used by _component().
     Component { id: numberDelegate; NumberField { } }
     Component { id: boolDelegate; CheckBox { } }
     Component { id: switchDelegate; Switch { } }
@@ -215,6 +250,9 @@ Item {
         function setValue(v) { model.value = v; }
     }
 
+    // An Instantiator creates one object per row of a model, like a Repeater,
+    // but the objects aren't drawn (they are plain QtObjects here). Each is a
+    // RowAdapter; collect() gathers them into _adapted.
     Instantiator {
         id: adapters
         model: inspector._itemModel ? inspector.model : null
@@ -232,10 +270,13 @@ Item {
         onObjectRemoved: Qt.callLater(collect)      // the row is still counted while it is being removed
     }
 
+    // One generated row: a PropertyRow whose control is created by a Loader
+    // from the kind's Component. It finds its parameter by (group, index).
     component GeneratedRow: PropertyRow {
         id: generated
         required property int groupIndex
         required property int index
+        // `modelData`: the row's kind, from the section's list of kinds.
         required property string modelData      // the kind of control
         readonly property var parameter: {
             const g = inspector._groups[groupIndex];
@@ -245,6 +286,7 @@ Item {
 
         label: parameter ? String(parameter.label ?? parameter.name ?? "") : ""
         description: parameter && parameter.description ? String(parameter.description) : ""
+        // Re-apply the hints whenever they change (or the parameter is replaced).
         onHintsChanged: inspector._applyHints(loader, parameter, hints)
         Loader {
             id: loader
@@ -254,6 +296,7 @@ Item {
         }
     }
 
+    // The filter field (searchable only).
     TextField {
         id: search
         objectName: "filterField"
@@ -284,7 +327,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         T.ScrollBar.vertical: ScrollBar { }
 
-        property real target: 0
+        property real target: 0   // where a wheel glide is heading
 
         // Rows that go away (a filter, a collapsed section) never leave the view scrolled past its end.
         onContentHeightChanged: {
@@ -295,6 +338,7 @@ Item {
             }
         }
 
+        // Animates contentY for a short glide on notched wheels.
         NumberAnimation {
             id: glide
             target: flick
@@ -303,7 +347,9 @@ Item {
             easing.type: Theme.easing
         }
 
-        // A focused control that wants the wheel takes it before we see it.
+        // Wheel scrolling. A focused control that wants the wheel takes it before
+        // we see it. Trackpads (pixelDelta) scroll exactly; a mouse wheel notch
+        // scrolls two rows, with a short glide.
         WheelHandler {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: event => {
@@ -322,12 +368,14 @@ Item {
             }
         }
 
+        // The rows.
         Column {
             id: column
             width: flick.width
             topPadding: 4
 
-            // Parameters without a group come first, outside any section.
+            // One entry per group in _layout. Parameters without a group come first,
+            // outside any section; the others go in a Section titled with the group.
             Repeater {
                 model: inspector._layout
                 delegate: Loader {
@@ -362,11 +410,13 @@ Item {
         }
     }
 
-    // Keyboard focus that moves off-screen is followed.
+    // Keyboard focus that moves off-screen is followed: whenever the window's
+    // focused item changes, if it is inside this inspector, scroll to it.
     Connections {
         target: inspector.Window.window
         function onActiveFocusItemChanged() {
             const item = inspector.Window.window.activeFocusItem;
+            // Walk up from the focused item; if we reach the Column, it's ours.
             for (let p = item; p; p = p.parent) {
                 if (p === column) {
                     inspector.reveal(item);
@@ -411,12 +461,15 @@ Item {
         cursorShape: Qt.SplitHCursor
         property real grab: 0
         onPressed: event => grab = event.x
+        // Convert the pointer to the inspector's coordinates; keep the label column
+        // between 48 px and (width - 72 px).
         onPositionChanged: event => {
             if (!pressed)
                 return;
             const x = mapToItem(inspector, event.x - grab, 0).x + 7 - Theme.gutter;
             inspector.labelWidth = Math.round(Math.min(inspector.width - Theme.gutter - 72, Math.max(48, x)));
         }
+        // Double-click: back to following the width (a binding again).
         onDoubleClicked: inspector.labelWidth = Qt.binding(() => inspector._autoLabelWidth)
         Rule {
             x: 3
@@ -427,6 +480,7 @@ Item {
         }
     }
 
+    // The empty-state message: no rows, or no rows match the filter.
     Text {
         objectName: "emptyText"
         anchors.centerIn: flick

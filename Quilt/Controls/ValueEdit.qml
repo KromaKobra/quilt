@@ -10,6 +10,31 @@ import QtQuick
 //
 // It also runs the edit transaction (editStarted / edited / editFinished),
 // and reads the parameter state from `owner.param` when one is set.
+//
+// WHERE IT SITS. Every value control (NumberField, CheckBox, ComboBox, ...)
+// declares one at the bottom of its file, e.g. in CheckBox.qml:
+//
+//     ValueEdit { id: edit; owner: control; name: "checked"; fallback: false }
+//
+// and routes every change through it: a drag calls edit.set(v) on each move
+// and edit.end() on release; a click calls edit.instant(v); a key step
+// calls edit.step(v). Because this is the only place that knows how values
+// move, every control behaves the same way.
+//
+// THE TRANSACTION. An *edit transaction* is one user gesture, from start to
+// finish. The control's three signals mark it:
+//     editStarted()            - begin(): the gesture started changing the value
+//     edited(value)            - each change during it (one, at the end, if !live)
+//     editFinished(committed)  - end(): finished; false when cancelled (Esc)
+// Apps turn one transaction into one undo step.
+//
+// THE BINDING TRICK (see _write and _resync at the bottom). The app writes
+// `value: shape.width` on the control: a binding. During an edit, a Binding
+// element temporarily overrides it with the edited value, so the control
+// shows the edit at once. After the edit, the Binding is switched off; with
+// `restoreMode: Binding.RestoreBinding` Qt then puts the app's binding back
+// AND evaluates it, so the control shows whatever shape.width really is now,
+// even if the app clamped or refused the edit.
 QtObject {
     id: edit
 
@@ -19,6 +44,11 @@ QtObject {
     property bool live: true            // false: one `edited` at the end of a gesture, not one per change
 
     // ---- state: from the parameter object when there is one
+    //
+    // Each of these reads one member from the control's `param` (a parameter
+    // object; see docs/controls-guide.md §6) if the param has that member, and
+    // otherwise from the control's own property of the same role. `x ?? y` is
+    // "x unless null/undefined, else y"; `!== undefined` tests "has this member".
 
     readonly property var param: owner.param ?? null
     readonly property int state: param && param.state !== undefined ? param.state : owner.paramState
@@ -29,7 +59,10 @@ QtObject {
     readonly property string message: String((param && param.message !== undefined ? param.message : owner.message) ?? "")
     readonly property bool readOnly: !!(param && param.readOnly !== undefined ? param.readOnly : owner.readOnly)
     readonly property var defaultValue: param && param.defaultValue !== undefined ? param.defaultValue : owner.defaultValue
+    // Whether typing "=..." should be treated as an expression: the param can
+    // take one (has a setExpression method), or the control asked for them.
     readonly property bool acceptsExpressions: param ? typeof param.setExpression === "function" : !!owner.acceptsExpressions
+    // Modified: there is a default and the current value differs from it.
     readonly property bool modified: defaultValue !== undefined && defaultValue !== null && !mixed
                                      && !same(current, defaultValue)
 
@@ -53,21 +86,26 @@ QtObject {
 
     // ---- the value
 
+    // `owner[name]` reads the control's property whose name is in `name`
+    // ("value", "checked", "text", ...). Square brackets look a property up by
+    // a name held in a variable.
     readonly property var current: owner[name]
     readonly property var shown: hasPreview ? preview : current    // what to draw
     readonly property bool active: _active                          // a transaction is open
 
+    // The preview shown while live is false: the edited value not yet reported.
     property bool hasPreview: false
     property var preview
-    property var startValue
+    property var startValue                 // the value when the transaction began, for cancelling
 
     property bool _active: false
     property var _target: null              // the parameter the open transaction edits
     property bool _ignoring: false          // the rest of an interrupted gesture changes nothing
-    property bool _stepping: false
-    property bool _changed: false
-    property bool _pause: false
+    property bool _stepping: false          // the user's gesture is a run of key/wheel steps
+    property bool _changed: false           // something was written during this transaction
+    property bool _pause: false             // true: stop following the parameter's value for a moment (see show/_resync)
 
+    // Helpers used by the controls.
     // A JS array, or a list that came back from a property or a signal
     // (those are array-like, but Array.isArray() says no).
     function isList(v): bool {
@@ -82,6 +120,9 @@ QtObject {
         return out;
     }
 
+    // Whether two values are equal, the way a user would judge it: numbers
+    // within a tiny tolerance (so 0.1 + 0.2 equals 0.3), lists element by
+    // element, dates by time, and everything else (colours, vectors) by text.
     function same(a, b): bool {
         if (a === b)
             return true;
@@ -113,7 +154,8 @@ QtObject {
         _ignoring = true;
     }
 
-    // Opens a transaction. Safe to call twice.
+    // Opens a transaction. Safe to call twice: a second call while one is open
+    // does nothing, except that it closes a run of key steps first.
     function begin() {
         if (_active) {
             if (!_stepping)
@@ -124,14 +166,16 @@ QtObject {
         _ignoring = false;
         _changed = false;
         hasPreview = false;
-        startValue = current;
-        _target = param;
+        startValue = current;   // remember it, for Esc
+        _target = param;   // and which object it edits
+        // `typeof x === "function"`: the param has this method; call it only then.
         if (_target && typeof _target.beginEdit === "function")
             _target.beginEdit();
         owner.editStarted();
     }
 
-    // Changes the value inside a transaction.
+    // Changes the value inside a transaction (opening one if needed). With
+    // `live` false the value is only previewed; end() reports it.
     function set(v) {
         if (_ignoring)
             return;
@@ -146,21 +190,27 @@ QtObject {
     }
 
     // Closes the transaction. `commit` false puts the starting value back.
+    // Order matters: the value is final (committed or restored) before
+    // endEdit() and editFinished() announce the end.
     function end(commit) {
         if (!_active) {
             _ignoring = false;                  // the interrupted gesture is over
             return;
         }
-        const ok = commit !== false;
+        const ok = commit !== false;            // `commit !== false`: anything but an explicit false commits
         _idle.stop();
         _stepping = false;
         const pending = hasPreview;
         hasPreview = false;
+        // Not live: report the previewed value now, once.
         if (ok && pending)
             _commit(preview);
+        // Cancelled after a change: write the starting value back (as an edit).
         else if (!ok && _changed)
             _commit(startValue);
         _active = false;
+        // Tell the parameter (the target it began on, even if `param` changed
+        // since) and then the app.
         const target = _target;
         _target = null;
         if (target && typeof target.endEdit === "function")
@@ -232,6 +282,9 @@ QtObject {
         _resync();
     }
 
+    // Reports a value: to the param's setValue() when there is one, or into
+    // the control's own property; then the app's `edited` handler runs; then
+    // the property is re-synced with the app's binding (see the top).
     function _commit(v) {
         _changed = true;
         const target = _active ? _target : param;
@@ -247,6 +300,7 @@ QtObject {
 
     // Puts `v` into the control's property. A binding the application put
     // on that property is set aside, not removed: _resync() brings it back.
+    // (when false -> set value -> when true: re-applies even if already on.)
     function _write(v) {
         if (_sync.when)
             _sync.when = false;
@@ -257,6 +311,7 @@ QtObject {
     // Makes the property re-read its source. The application's binding is
     // put back and evaluated again, so the control shows the application's
     // value. A property nothing is bound to keeps what was written.
+    // With a param, _follow (below) is switched off and on to the same effect.
     function _resync() {
         _sync.when = false;
         if (param) {
@@ -265,6 +320,9 @@ QtObject {
         }
     }
 
+    // The Binding that writes edits into the control's property while `when`
+    // is true. `restoreMode: RestoreBinding` restores the app's own binding when
+    // `when` goes false (and Qt then evaluates it).
     property Binding _sync: Binding {
         target: edit.owner
         property: edit.name
@@ -272,7 +330,9 @@ QtObject {
         restoreMode: Binding.RestoreBinding
     }
 
-    // With a parameter object, the control's value simply follows it.
+    // With a parameter object, the control's value simply follows it: while a
+    // param is set (and not paused), the property is bound to param.value. A
+    // missing or NaN value shows `fallback` (e.g. 0 for a mixed selection).
     property Binding _follow: Binding {
         target: edit.owner
         property: edit.name
@@ -284,6 +344,7 @@ QtObject {
         restoreMode: Binding.RestoreBindingOrValue
     }
 
+    // Closes a run of key or wheel steps 600 ms after the last step.
     property Timer _idle: Timer {
         interval: 600
         onTriggered: edit.end(true)

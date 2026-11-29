@@ -23,9 +23,20 @@ import Quilt.Controls
 // It evaluates on the UI thread when something changes. It is meant for
 // interactive editing of hundreds or a few thousand values, not for
 // evaluating animation channels every frame.
+//
+// HOW IT WORKS (docs/architecture.md, "The parameter engine", has more):
+//   _byName   name -> Parameter
+//   _parsed   name -> the parsed expression of each driven parameter
+//   _readers  name -> the parameters whose expressions read it (rebuilt
+//             lazily, by _index(), after expressions or parameters change)
+// When a value changes, _propagate() finds everything downstream through
+// _readers and re-evaluates it in dependency order (each parameter after
+// everything it reads). Expressions are parsed by Quilt's own parser
+// (Expression / Expr.js), never by JavaScript's eval.
 QtObject {
     id: parameterSet
 
+    // The Parameters declared inside the set.
     default property list<Parameter> parameters
     readonly property int count: _all.length
 
@@ -37,12 +48,15 @@ QtObject {
 
     // The parameter called `name`, or null. A binding that calls this is
     // re-evaluated when parameters are added or removed.
+    // `count >= 0` is always true; reading `count` makes a binding that calls
+    // find() re-run when parameters are added or removed.
     function find(name: string): var {
         return count >= 0 ? (_byName[name] ?? null) : null;
     }
 
     // The parameters whose name starts with `prefix`, in order: an
     // Inspector model for one object.
+    // `indexOf(prefix) === 0`: the name starts with prefix.
     function list(prefix: string): var {
         return _all.filter(p => p.name.indexOf(prefix) === 0);
     }
@@ -56,9 +70,11 @@ QtObject {
         return true;
     }
 
+    // Removes a parameter. Those that read it become invalid ("Unknown name").
     function remove(p: Parameter) {
         if (!p || _byName[p.name] !== p)
             return;
+        // Who reads it, before the index is thrown away.
         const readers = (_index()[p.name] || []).slice();
         delete _byName[p.name];
         delete _parsed[p.name];
@@ -69,6 +85,9 @@ QtObject {
     }
 
     // Every value and expression, as plain data: for saving, and for undo.
+    // Shape: { "cube.width": { value: 100 }, "cube.height": { expression: "width / 2" } }.
+    // Colours, vectors and dates are stored as plain parts (see _plain) so the
+    // result survives JSON.stringify.
     function save(): var {
         const out = {};
         for (const p of _all)
@@ -76,6 +95,8 @@ QtObject {
         return out;
     }
 
+    // Puts saved values and expressions back, then re-evaluates everything once.
+    // `_restoring` stops each change from triggering its own re-evaluation.
     function restore(state: var) {
         if (!state)
             return;
@@ -98,6 +119,9 @@ QtObject {
     }
 
     // ---- internals
+    //
+    // `Object.create(null)` makes an object with no prototype: a plain table in
+    // which a name like "toString" or "constructor" finds nothing.
 
     property var _all: []                       // every parameter, in order
     property var _byName: Object.create(null)   // name -> Parameter. (No prototype: "toString" is not a parameter.)
@@ -105,6 +129,7 @@ QtObject {
     property var _readers: null                 // name -> [Parameter]: who reads each one. null: needs rebuilding
     property bool _restoring: false
 
+    // At start-up: register the declared parameters, then evaluate everything.
     Component.onCompleted: {
         const list = [];
         for (let i = 0; i < parameters.length; ++i)
@@ -114,6 +139,7 @@ QtObject {
         _evaluateAll();
     }
 
+    // Adds a parameter to the name table. Refuses an empty or duplicate name.
     function _register(p: Parameter): bool {
         if (!p || p.name === "" || _byName[p.name]) {
             console.warn("Quilt: a Parameter needs a unique name:", p ? p.name : p);
@@ -125,6 +151,8 @@ QtObject {
         return true;
     }
 
+    // A value as plain, JSON-safe data: dates as a timestamp, colours and
+    // vectors as their numeric parts.
     function _plain(v): var {
         if (v instanceof Date)
             return { date: v.getTime() };
@@ -133,6 +161,7 @@ QtObject {
         return v;
     }
 
+    // The numeric members of a colour, vector, size or rect.
     function _parts(v): var {
         const out = {};
         for (const k of ["x", "y", "z", "w", "width", "height", "r", "g", "b", "a"])
@@ -141,6 +170,8 @@ QtObject {
         return out;
     }
 
+    // The opposite of _plain(): rebuilds a date, colour, vector, size or rect.
+    // `like` (the current value) tells a point from a vector2d.
     function _revive(saved, like): var {
         if (saved !== null && typeof saved === "object" && saved.date !== undefined)
             return new Date(saved.date);
@@ -161,6 +192,10 @@ QtObject {
 
     // The parameter a name in `owner`'s expression refers to, plus the
     // property path left over ("cube.position.x" -> cube.position, ["x"]).
+    //
+    // Tried in order: next to the owner ("width" in cube.height's expression is
+    // cube.width), then from the top. For each, the longest leading part that
+    // names a parameter wins; what remains is a path into its value.
     function _lookup(owner: Parameter, ref: string): var {
         const dot = owner.name.lastIndexOf(".");
         const candidates = dot >= 0 ? [owner.name.slice(0, dot + 1) + ref, ref] : [ref];
@@ -175,6 +210,7 @@ QtObject {
         return null;
     }
 
+    // Parses `p`'s expression (or forgets it, when there is none).
     function _parse(p: Parameter) {
         _readers = null;
         if (p.expression === "") {
@@ -187,6 +223,8 @@ QtObject {
 
     // Resolves every name in every expression, once, and notes who reads
     // whom. Rebuilt only after an expression or the set of parameters changed.
+    // Each entry of _parsed gets `hits` (name -> { parameter, path }); the
+    // returned index maps each parameter's name to the parameters that read it.
     function _index(): var {
         if (_readers)
             return _readers;
@@ -199,6 +237,7 @@ QtObject {
                 if (!hit)
                     continue;
                 entry.hits[ref] = hit;
+                // Create the reader list on first use (`a || (a = [])`), then add to it.
                 const readers = index[hit.parameter.name] || (index[hit.parameter.name] = []);
                 if (readers.indexOf(owner) < 0)
                     readers.push(owner);
@@ -208,6 +247,7 @@ QtObject {
     }
 
     // The number a name stands for in `owner`'s expression, or undefined.
+    // Follows the path into the value (".x" of a vector); true/false count as 1/0.
     function _number(owner: Parameter, ref: string): var {
         const hit = _parsed[owner.name].hits[ref];
         if (!hit)
@@ -221,7 +261,8 @@ QtObject {
         return typeof v === "boolean" ? (v ? 1 : 0) : typeof v === "number" ? v : undefined;
     }
 
-    // Whether `p`'s expression leads back to `p` itself.
+    // Whether `p`'s expression leads back to `p` itself: a depth-first walk
+    // through what it reads, what those read, and so on.
     function _cyclic(p: Parameter): bool {
         _index();
         const seen = Object.create(null);
@@ -244,6 +285,8 @@ QtObject {
         return walk(p);
     }
 
+    // Evaluates one driven parameter. On an error (a parse error, a cycle, an
+    // unknown name) it keeps its last good value and records the error.
     function _evaluate(p: Parameter) {
         const entry = _parsed[p.name];
         if (!entry)
@@ -252,6 +295,7 @@ QtObject {
             p._error = entry.error || qsTr("Circular reference");
             return;                             // keeps its last good value
         }
+        // `resolve` is how the expression asks for the value of a name.
         const r = Expression.run(entry.ast, { resolve: ref => _number(p, ref) });
         if (!r.ok) {
             p._error = r.error;
@@ -270,6 +314,11 @@ QtObject {
     // Re-evaluates what reads `sources`, and what reads that in turn: each
     // parameter once, and never before the ones it reads. `inclusive` also
     // evaluates the sources themselves.
+    //
+    // How: a depth-first walk along "is read by" links, adding each parameter
+    // to `order` after all its readers (post-order). Reading `order` backwards
+    // then puts every parameter after everything it depends on. Example:
+    // a <- b <- c (b reads a, c reads b): order is [c, b, a]; backwards a, b, c.
     function _propagate(sources, inclusive: bool) {
         const index = _index();
         const seen = Object.create(null), order = [];
@@ -286,6 +335,7 @@ QtObject {
                 _evaluate(order[i]);
     }
 
+    // Parses everything, checks every expression for cycles, evaluates all.
     function _evaluateAll() {
         for (const p of _all)
             _parse(p);
@@ -305,6 +355,8 @@ QtObject {
         }
     }
 
+    // A Parameter's value changed (an edit, or the app wrote it): tell the app,
+    // then update everything that depends on it.
     function _valueChanged(p: Parameter) {
         if (_restoring)
             return;
@@ -312,6 +364,8 @@ QtObject {
         _propagate([p], false);
     }
 
+    // A Parameter's expression changed: re-parse, check for a cycle, evaluate
+    // it and its dependants, then give previously failing parameters a retry.
     function _expressionChanged(p: Parameter) {
         if (_restoring || _byName[p.name] !== p)
             return;

@@ -4,6 +4,16 @@ import Quilt.Controls
 
 // Theme follows a ThemeSpec: switching specs, overriding tokens, the mode a
 // one-mode theme forces, and borrowing another theme's feel.
+//
+// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+//   - The root item is the test's window content.
+//   - Each `Component { id: ... }` is a template for the thing under test;
+//     every test creates a fresh one with make() / createTemporaryObject().
+//   - The `TestCase` runs every function whose name starts with test_, one
+//     after another, once the window is shown (`when: windowShown`). Inside
+//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
+//     verify(), tryCompare() and tryVerify() check the results (the try*
+//     forms wait for something that happens a little later).
 Item {
     id: root
     width: 200
@@ -33,10 +43,12 @@ Item {
 
     Binding { id: brand; target: Theme; property: "accent"; value: "#00aa55"; when: false }
 
+    // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         name: "ThemeSpec"
         when: windowShown
 
+        // Runs after every test function: put shared state (the theme) back.
         function cleanup() {
             brand.when = false;
             Theme.feel = null;

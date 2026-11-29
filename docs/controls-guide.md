@@ -2,6 +2,8 @@
 
 This guide covers everything in Quilt besides docking: the value controls and the property grid (`Quilt.Controls`), the theme (`Quilt.Style`), and the optional parameter engine (`Quilt.Params`). For docking, see [integration.md](integration.md). For why the controls behave the way they do, see [controls.md](controls.md). A complete API reference is at the end.
 
+> **New here?** [Getting started](getting-started.md) walks through a complete small app first. Words such as *transaction*, *parameter object* or *driven* are defined in the [glossary](glossary.md).
+
 - [Requirements and imports](#requirements-and-imports)
 - [1. A single control](#1-a-single-control)
 - [2. The edit contract](#2-the-edit-contract)
@@ -26,7 +28,7 @@ Qt 6.8 or newer, with Qt Quick, Qt Quick Controls (for its templates) and Qt Qui
 | Import | Gives you | Brings along |
 |---|---|---|
 | `import Quilt.Controls` | Every control, the property grid, `ApplicationWindow`, `TitleBar` | `Quilt.Style` |
-| `import Quilt.Style` | `Theme`, `Icon`, `Menu`, `MenuItem`, `MenuSeparator`, `Action`, `ToolTip`, `Tip`, `Rebind`, `PopupBackground` | |
+| `import Quilt.Style` | `Theme`, `ThemeSpec`, `Icon`, `Menu`, `MenuItem`, `MenuSeparator`, `Action`, `ToolTip`, `Tip`, `Rebind`, `PopupBackground`, and the drawing hosts (`Face`, `Surface`, …) | |
 | `import Quilt.Params` | `Parameter`, `ParameterSet`, `MergedParameter` | |
 | `import Quilt` | Docking | `Quilt.Style` |
 
@@ -402,7 +404,7 @@ Common adjustments:
 |---|---|
 | A light interface | `Theme.dark = false` |
 | A 1 px outline on every control, for users who need more contrast | `Theme.controlBorder = Theme.textTertiary` |
-| No motion at all | `Theme.durationFast`, `Theme.duration` and `Theme.durationLayout` to `0` |
+| No motion at all | `Theme.reduceMotion = true` (every duration becomes 0) |
 | A larger interface | Run with `QT_SCALE_FACTOR=1.25`; or raise `fontSize`, `controlHeight` and `rowHeight` together |
 | Dropdowns and menus that may leave the window (Qt 6.8+, where the platform supports it) | `Theme.popupType = Popup.Window` (that is, `1`) |
 | Your own font | `Theme.fontFamily` |
@@ -722,10 +724,19 @@ Method `toggleMaximized()`. `MenuBar` and `MenuBarItem` are Qt's, themed; use th
 | `Tip` | A tooltip that is only created while wanted: `text`, `shown`, `pressed` (a press puts it away until the pointer leaves and returns), `immediate` |
 | `Rebind` | `target`, `property`, `refresh()`: makes a property read its binding again |
 | `PopupBackground` | The surface of anything that floats, with the theme's shadow |
+| `ThemeSpec`, `Skins` | A whole theme as data, and its painter slots. See [trying themes](try-themes-and-layouts.md#your-own-theme-examplestry-themeqml) |
+| `Face`, `Surface`, `FocusRing`, `CheckIndicator`, `SwitchIndicator`, `Track`, `Thumb`, `DialFace`, `Spinner`, `TabFace`, `Rule`, `WindowOverlay` | The *hosts* every control and panel draws through, which a theme's painters can redraw. Provisional: their properties may change. See [architecture](architecture.md#the-theme) |
 
 ### Theme
 
-`Theme` is a singleton. Assign or bind any token.
+`Theme` is a singleton. Assign or bind any token. Each token follows the current theme spec until you assign it; [architecture](architecture.md#the-theme) explains how.
+
+| Member | Default | |
+|---|---|---|
+| `spec` | `Theme.quilt` | The current theme (a `ThemeSpec`). `Theme.quilt` is Quilt's own |
+| `feel` | `null` | A second spec to take sizes, motion and behaviour from |
+| `reduceMotion` | `false` | Every duration becomes 0 |
+| `reduceTransparency` | `false` | Themes draw solid surfaces instead of glass and glows |
 
 | Token | Dark | Light | |
 |---|---|---|---|
@@ -749,6 +760,8 @@ Method `toggleMaximized()`. `MenuBar` and `MenuBarItem` are Qt's, themed; use th
 | `warning` | `#e0a53a` | `#946000` | For your own use |
 | `danger` | `#e5484d` | | The close button, hovered |
 | `selection`, `textSelection`, `rowHover` | | | Derived from `accent` and `text` |
+| `focus`, `fillInk`, `dangerInk` | | | The focus ring (the accent); text on `controlFill`; a glyph on `danger` |
+| `panelOutline`, `well` | transparent, `#121316` | transparent, `#eef0f3` | An outline round each docked panel; an app's own canvas inside a panel (a viewport) |
 
 | Token | Default | |
 |---|---|---|
@@ -764,6 +777,12 @@ Method `toggleMaximized()`. `MenuBar` and `MenuBarItem` are Qt's, themed; use th
 | `coarseFactor`, `fineFactor` | `10`, `0.1` | Shift and Ctrl |
 | `toolTipDelay` | `600` ms | |
 | `popupType` | `Popup.Item` | `Popup.Window` lets popups leave the window |
+| `fontFamilyTitle`, `fontFamilyValue`, `fontSizeTitle`, `titleCapitalization`, `titleLetterSpacing` | follow `fontFamily` / `fontSize` | Section titles and tabs; numbers and values |
+| `focusOffset`, `controlBorderWidth`, `outlineWidth` | `1`, `1`, `1` | |
+| `iconStrokeWidth`, `iconCap`, `icons` | `1.3`, round, `{}` | `icons` replaces glyphs by name |
+| `easing` | `Easing.OutCubic` | Every transition's curve |
+| `hoverReveal`, `hoverFadeIn`, `pressTravel`, `caretStyle`, `knobDrag`, `drawIn` | | A theme's feel; see [trying themes](try-themes-and-layouts.md#your-own-theme-examplestry-themeqml) |
+| `paintOverflow` | `12` *ro* | How far a painter may draw outside its part |
 
 Functions: `alpha(color, a)`, `mix(a, b, t)`, `stepFactor(modifiers)`.
 

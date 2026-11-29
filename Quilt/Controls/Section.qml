@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+// QtCore provides Settings, used to remember open/closed between runs.
 import QtCore
 import Quilt.Style
 
@@ -14,25 +15,34 @@ import Quilt.Style
 // The whole header toggles it (Ctrl+click toggles every section alongside
 // it). Collapsed, it shows a dot if a row inside differs from its default.
 // Give it a `key` and it remembers open or closed between runs.
+//
+// Layout: a header row (chevron, title, the modified dot, the accessory
+// slot), then `clipper`, which shows the rows (`body`) and slides its height
+// between 0 and the rows' height when the section opens or closes.
 Item {
     id: section
 
     property string title
     property bool expanded: true
     property string key                     // remember `expanded` under this name (uses QtCore Settings)
+    // Rows declared inside the Section go into the Column `body` below.
     default property alias content: body.data
     property alias accessory: accessorySlot.data   // items at the right of the header, e.g. a Switch
     property bool contentEnabled: true      // false dims the rows and blocks input (a switched-off feature)
     property bool divider: true             // the hairline beneath
 
     readonly property bool hasModified: _modifiedRows > 0
-    readonly property bool isQuiltSection: true
+    readonly property bool isQuiltSection: true   // lets rows recognise their Section (see PropertyRow.qml)
 
+    // Counts kept by the rows themselves (PropertyRow._tally): how many rows
+    // inside are modified, and how many match the inspector's filter. Counting
+    // on change avoids scanning every row.
     property int _modifiedRows: 0
     property int _matchingRows: 0
-    property var _inspector: null
-    property var _settings: null
+    property var _inspector: null   // the Inspector this section is in, or null
+    property var _settings: null   // the Settings object, created only when `key` is used
     property bool _animate: false
+    // While the inspector is filtered, every section with a match is shown open.
     readonly property bool _filtering: !!_inspector && _inspector.filter !== ""
     readonly property bool _open: expanded || _filtering
 
@@ -42,6 +52,9 @@ Item {
         _animate = false;
     }
 
+    // Finds the Inspector by walking up the parents, looking for the marker
+    // property `isQuiltInspector`. `p["name"]` reads a property by name, so this
+    // works on items of any type.
     function _findInspector() {
         let found = null;
         for (let p = section.parent; p; p = p.parent) {
@@ -68,6 +81,7 @@ Item {
         return _settings;
     }
 
+    // Hidden when filtering finds nothing in it; a hidden section takes no room.
     visible: !_filtering || _matchingRows > 0
     implicitWidth: 240
     implicitHeight: header.height + clipper.height + (divider ? 13 : 0)
@@ -75,6 +89,7 @@ Item {
     height: visible ? implicitHeight : 0
 
     onParentChanged: _findInspector()
+    // Restore the saved open/closed state (Settings may give back a string).
     Component.onCompleted: {
         _findInspector();
         if (key !== "") {
@@ -83,6 +98,7 @@ Item {
                 expanded = saved === true || saved === "true";
         }
     }
+    // Save it whenever it changes.
     onExpandedChanged: if (key !== "") _store().setValue(key, expanded)
 
     Component {
@@ -90,6 +106,7 @@ Item {
         Settings { category: "QuiltSections" }
     }
 
+    // The header row: Tab-focusable; Space/Enter toggle, Right opens, Left closes.
     Item {
         id: header
         objectName: "header"
@@ -126,6 +143,7 @@ Item {
         }
 
         HoverHandler { id: headerHover }
+        // A plain click toggles this section; Ctrl+click toggles all of them.
         TapHandler {
             acceptedModifiers: Qt.NoModifier
             onTapped: section.toggle()
@@ -135,6 +153,7 @@ Item {
             onTapped: section._toggleAll()
         }
 
+        // The chevron: points down when open, right when closed.
         Icon {
             x: Theme.gutter - 4
             anchors.verticalCenter: parent.verticalCenter
@@ -177,6 +196,7 @@ Item {
         }
     }
 
+    // The rows, clipped to a height that is 0 when closed.
     Item {
         id: clipper
         y: header.height

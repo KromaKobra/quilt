@@ -2,6 +2,8 @@
 
 This document says what Quilt is, what it will grow into, and what it will never be. It is the reference for deciding whether a feature belongs in the project.
 
+> **Reading guide.** The first half (up to [How a developer uses Quilt](#how-a-developer-uses-quilt)) is about purpose and boundaries; the second half defines the three agreements between a control and an application, which the rest of Quilt is built around. Terms are defined in the [glossary](glossary.md).
+
 **Status: all four layers are built.** This document began as the plan for them. The code samples below are now the real API, the [controls guide](controls-guide.md) is the reference, and where the build departed from the plan the text says so. The one control from the plan that isn't built is `MatrixField`, left out by request (see "Deferred" under [Out of scope](#out-of-scope)).
 
 Related design documents: [controls.md](controls.md) (every control and how it behaves) and [visual-design.md](visual-design.md) (the look).
@@ -321,7 +323,7 @@ These hold for everything in scope. A feature that can't meet them is redesigned
 - **Pure QML and JavaScript.** No build step, no compiled plugin.
 - **No dependencies beyond `qtdeclarative`** (Qt Quick, Controls, Templates, Shapes).
 - **Built on Qt's templates where they fit.** `QtQuick.Templates` supplies focus handling, keyboard behaviour and accessibility for standard controls. Quilt supplies the visuals and the behaviour described in [controls.md](controls.md). Controls whose value handling differs from Qt's (the number field, above all) are built on the plain `Control` template.
-- **Lightweight.** The budget for `Quilt.Controls` was 5,000 lines and for `Quilt.Params` 1,200. As built: docking about 2,800 lines, `Quilt.Style` 560, `Quilt.Params` 520, and `Quilt.Controls` 6,300 (5,200 without comments and blank lines), over its budget. The excess is mostly in the compound controls (the colour picker, the date field with its calendar) and the generated inspector. Moving `ColorField` and `DateField` into an optional folder is the obvious way back under, if size matters for an app.
+- **Lightweight.** The budget for `Quilt.Controls` was 5,000 lines and for `Quilt.Params` 1,200. As built, counting lines of code without comments and blank lines: docking about 2,200, `Quilt.Style` 1,100 (it grew with theme support: theme specs, painters and the drawing hosts), `Quilt.Params` 400, and `Quilt.Controls` 5,100, just over its budget. (Every file is also heavily commented, which roughly doubles the totals.) The excess is mostly in the compound controls (the colour picker, the date field with its calendar) and the generated inspector. Moving `ColorField` and `DateField` into an optional folder is the obvious way back under, if size matters for an app.
 - **Tested headlessly.** Every control ships with QtQuick.Test coverage of the interaction grammar, as docking does today.
 - **Stable API.** A released property or signal isn't renamed. New behaviour arrives as a new property with a default that preserves the old behaviour.
 

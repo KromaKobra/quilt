@@ -12,13 +12,19 @@ import Quilt.Style
 // An option is a string, or { text, value, icon, tip, enabled }; `value`
 // defaults to the text. With exclusive: false it is a row of independent
 // toggles and `value` is the array of the options that are on.
+//
+// Built on the plain T.Control. The options become `_options`, a list of
+// uniform objects; a Repeater draws one segment per option; choose() is the
+// one place a choice is made.
 T.Control {
     id: control
 
-    property var model: []
-    property var value
-    property bool exclusive: true
+    property var model: []   // the options: strings or { text, value, icon, tip, enabled }
+    property var value   // the chosen option's value (an array of values when not exclusive)
+    property bool exclusive: true   // true: exactly one option is on; false: independent toggles
 
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -29,9 +35,12 @@ T.Control {
 
     readonly property bool modified: edit.modified
     readonly property bool fillsRow: true
-    readonly property int count: _options.length
+    readonly property int count: _options.length   // how many options
+    // The chosen option's index, or -1 (mixed, nothing matching, or not exclusive).
+    // `findIndex(f)` returns the first index where f is true, or -1.
     readonly property int currentIndex: exclusive && !edit.mixed ? _options.findIndex(o => edit.same(o.value, edit.shown)) : -1
 
+    // The edit transaction (see ValueEdit.qml).
     signal editStarted()
     signal edited(var value)
     signal editFinished(bool committed)
@@ -47,6 +56,7 @@ T.Control {
             choose(i);
     }
 
+    // Whether option `index` is on. `some(f)`: true if f is true for any element.
     function isOn(index: int): bool {
         if (edit.mixed || index < 0 || index >= count)
             return false;
@@ -68,10 +78,12 @@ T.Control {
         const now = edit.mixed ? [] : edit.list(edit.shown);
         const without = now.filter(x => !edit.same(x, picked));
         // Kept in the order of the options, so the result doesn't depend on click order.
+        // If it was on, it goes off (`without`); if not, it comes on.
         const next = without.length === now.length ? now.concat([picked]) : without;
         edit.instant(_options.map(o => o.value).filter(x => next.some(y => edit.same(x, y))));
     }
 
+    // The options in one shape: { text, value, icon, tip, enabled }.
     readonly property var _options: (model || []).map(o => {
         if (o !== null && typeof o === "object")
             return { text: o.text ?? "", value: o.value !== undefined ? o.value : o.text,
@@ -80,6 +92,9 @@ T.Control {
     })
     property int _cursor: 0                 // keyboard position among independent toggles
 
+    // Moves the keyboard choice to the next enabled option in direction
+    // `delta` (-1 left, +1 right). Exclusive: choosing it. Otherwise: moving
+    // the cursor that Space toggles.
     function _move(delta: int) {
         const start = exclusive ? (currentIndex >= 0 ? currentIndex : (delta > 0 ? -1 : count)) : _cursor;
         for (let i = start + delta; i >= 0 && i < count; i += delta) {
@@ -93,6 +108,7 @@ T.Control {
         }
     }
 
+    // Wide enough for every segment to fit its widest label.
     implicitWidth: Math.max(72, count * (_widest + 20) + 4)
     implicitHeight: Theme.controlHeight
     padding: 2
@@ -100,12 +116,14 @@ T.Control {
     focusPolicy: Qt.TabFocus
     opacity: enabled ? 1 : 0.4
 
+    // For screen readers: a group, described by its value and state.
     Accessible.role: Accessible.Grouping
     Accessible.description: [copyText(), edit.stateText].filter(t => t !== "").join(", ")
 
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSize
 
+    // The width of the widest option's text and icon.
     readonly property real _widest: {
         let w = 12;
         for (const o of _options)
@@ -114,10 +132,12 @@ T.Control {
     }
     FontMetrics { id: metrics; font: control.font }
 
+    // Left and Right move the choice; Space toggles (non-exclusive only).
     Keys.onLeftPressed: _move(-1)
     Keys.onRightPressed: _move(1)
     Keys.onSpacePressed: if (!exclusive) choose(_cursor)
 
+    // The groove the segments sit in.
     background: Face {
         role: Face.Track
         focused: control.visualFocus
@@ -126,6 +146,7 @@ T.Control {
 
     contentItem: Item {
         id: track
+        // The width of one segment: the track is shared equally.
         readonly property real segment: control.count > 0 ? width / control.count : 0
 
         // The selection slides between segments.
@@ -140,6 +161,7 @@ T.Control {
             Behavior on x { NumberAnimation { duration: Theme.duration; easing.type: Theme.easing } }
         }
 
+        // One segment per option.
         Repeater {
             model: control._options
             delegate: Item {
@@ -153,12 +175,15 @@ T.Control {
                 height: track.height
                 opacity: modelData.enabled ? 1 : 0.4
 
+                // To a screen reader: radio buttons (exclusive) or checkboxes (toggles).
                 Accessible.role: control.exclusive ? Accessible.RadioButton : Accessible.CheckBox
                 Accessible.name: modelData.text !== "" ? modelData.text : modelData.tip
                 Accessible.checkable: true
                 Accessible.checked: on
                 Accessible.onPressAction: control.choose(index)
 
+                // A non-exclusive "on" segment gets its own highlight (exclusive mode has
+                // the single sliding one above).
                 Face {
                     anchors.fill: parent
                     visible: !control.exclusive && (segment.on || focused)
@@ -189,6 +214,7 @@ T.Control {
 
                 HoverHandler { id: hover; enabled: segment.modelData.enabled && !edit.readOnly }
                 TapHandler {
+                    // The tap counts only if the button is released over the segment.
                     gesturePolicy: TapHandler.ReleaseWithinBounds
                     onTapped: {
                         control._cursor = segment.index;
@@ -200,5 +226,6 @@ T.Control {
         }
     }
 
+    // The value plumbing (see ValueEdit.qml).
     ValueEdit { id: edit; owner: control; fallback: null }
 }

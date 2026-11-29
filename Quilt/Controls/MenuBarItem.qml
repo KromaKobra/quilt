@@ -3,6 +3,9 @@ import QtQuick.Templates as T
 import Quilt.Style
 
 // One title in a MenuBar.
+//
+// Built on T.MenuBarItem. `highlighted`: the keyboard or pointer is on it;
+// `down`: its menu is open.
 T.MenuBarItem {
     id: control
 

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Quilt.Style
+// Expr.js: Quilt's arithmetic parser, for typed text such as "2*pi".
 import "Expr.js" as Expr
 
 // Edits a number: drag it, type it, or step it.
@@ -13,13 +14,24 @@ import "Expr.js" as Expr
 // Drag horizontally to change the value (Shift x10, Ctrl x0.1, Esc cancels).
 // Click to type; arithmetic such as 2*pi, (a+b)/2 and +=10 is evaluated.
 // Up/Down and the wheel step a focused field. docs/controls.md has the rest.
+//
+// HOW IT IS BUILT. A T.Control (the plainest Qt Quick template: focus,
+// padding, `background` and `contentItem` slots) holding:
+//   - background: a FieldFrame (the field's fill, ring and slider fill);
+//   - contentItem: the value as Text, and a TextInput shown only while typing;
+//   - a MouseArea that turns a click into typing and a sideways drag into a
+//     "scrub" (scrubBegin / scrubBy / scrubEnd);
+//   - a WheelHandler and Keys.onPressed for stepping (stepBy);
+//   - a ValueEdit (`edit`, at the bottom) through which every change goes,
+//     so this control has the same edit transaction as every other one.
 T.Control {
     id: control
 
     // ---- the value
 
+    // The number. Bind it to your data: `value: shape.width`.
     property real value: 0
-    property bool integer: false
+    property bool integer: false   // whole numbers only
 
     // The soft range: what the fill bar shows and what a drag covers. Setting
     // both turns the field into a slider. Typing may go beyond it.
@@ -29,6 +41,8 @@ T.Control {
     property real minimum: Number.NEGATIVE_INFINITY
     property real maximum: Number.POSITIVE_INFINITY
 
+    // One step (arrow keys; a drag lands on multiples of it): 1 for integers,
+    // 1% of the range for a slider, otherwise 0.1.
     property real step: integer ? 1 : (ranged ? (to - from) / 100 : 0.1)
     property bool wrap: false               // go round from `to` back to `from` (angles)
     property bool logarithmic: false        // spread a ranged field logarithmically (needs from > 0)
@@ -42,7 +56,7 @@ T.Control {
     property string lead                    // a short dim label inside the field, e.g. "X"
     property bool steppers: false           // − and + buttons at the ends
     property bool flat: false               // no fill of its own; for use inside another control
-    property bool scrubbable: true
+    property bool scrubbable: true          // false: dragging doesn't change the value
 
     // ---- typed input
 
@@ -62,15 +76,19 @@ T.Control {
     property bool readOnly: false
     property bool acceptsExpressions: false // typing "=…" emits expressionEdited
 
+    // ---- read-only state, for the app and for the parts below
     readonly property bool modified: edit.modified
     readonly property bool ranged: isFinite(from) && isFinite(to) && to > from
-    readonly property bool editing: input.visible
-    readonly property bool scrubbing: _scrub
+    readonly property bool editing: input.visible         // the text input is showing (the user is typing)
+    readonly property bool scrubbing: _scrub              // a drag is changing the value
     readonly property bool focused: _focused || _scrub    // it has the keyboard, or is being dragged
     readonly property bool canScrub: enabled && scrubbable && !edit.readOnly && !edit.driven && !edit.mixed
     readonly property real position: _positionOf(Number(edit.shown))    // 0..1 along the soft range
     readonly property bool fillsRow: true   // PropertyRow stretches it
 
+    // The value as shown, without the suffix. When the field is too narrow,
+    // decimals are dropped one by one until the text fits (`metrics` measures
+    // text width; `content.room` is the space available).
     readonly property string displayText: {
         if (edit.mixed)
             return content.room < metrics.advanceWidth(qsTr("Mixed")) ? "—" : qsTr("Mixed");
@@ -84,19 +102,23 @@ T.Control {
         return s;
     }
 
+    // The edit transaction (see ValueEdit.qml): one per gesture.
     signal editStarted()
     signal edited(real value)
     signal editFinished(bool committed)
     signal expressionEdited(string text)    // without the leading "="
 
-    // ---- actions
+    // ---- actions (public methods; PropertyRow and VectorField call these too)
 
     function reset() { edit.reset(); }
     function setExpression(text: string) { edit.setExpression(text); }  // "" removes it
     function increase() { stepBy(1, Qt.NoModifier); }
     function decrease() { stepBy(-1, Qt.NoModifier); }
     function activate() { beginEdit(); }    // what clicking the row label does
+    // The value as text for the clipboard (full precision, no suffix).
     function copyText(): string { return edit.mixed ? "" : _plain(Number(edit.shown) * displayScale); }
+    // Pasted text is read like typed text. A list ("1, 2, 3") goes to
+    // listHandler when there is one (VectorField fills all components).
     function pasteText(text: string) {
         if (edit.readOnly)
             return;
@@ -108,30 +130,39 @@ T.Control {
     }
 
     // `n` steps up (or down, if negative), landing on a multiple of the step.
+    // `modifiers`: Shift steps x10, Ctrl x0.1 (Theme.stepFactor). E.g. step 0.5,
+    // value 1.2, one step up gives 1.5 (not 1.7): steps land on the step grid.
     function stepBy(n: int, modifiers: int) {
         if (!enabled || edit.readOnly || edit.driven || edit.mixed)
             return;
         const cur = Number(edit.shown);
         let v;
+        // A logarithmic slider steps by 1% of its position instead.
         if (ranged && logarithmic && from > 0) {
             v = _valueAt(_positionOf(cur) + n * 0.01 * Theme.stepFactor(modifiers));
         } else {
             const q = step * Theme.stepFactor(modifiers);
             if (!(q > 0))
                 return;
+            // How many steps from zero the value is; round to the grid in the direction
+            // of travel (the tiny 1e-6 forgives float error), then add n steps.
             const k = cur / q;
             v = ((n > 0 ? Math.floor(k + 1e-6) : Math.ceil(k - 1e-6)) + n) * q;
         }
         edit.step(_clean(_limit(v, cur)));
     }
 
-    // Scrubbing, as three calls so a row label can drive it too.
+    // Scrubbing (dragging the value sideways), as three calls so a row label
+    // can drive it too: scrubBegin() at the start, scrubBy(dx) for each pointer
+    // move (dx: pixels moved since the last call), scrubEnd(commit) at the end.
     function scrubBegin(): bool {
         if (!canScrub)
             return false;
+        // Typing in progress: apply the text first (or drop it if invalid).
         if (editing && !commitEdit())
             cancelEdit();
         edit.begin();
+        // The drag is measured from the value it started at, as total travel.
         _scrubStart = Number(edit.shown);
         _scrubTravel = 0;
         _scrubCancelled = false;
@@ -148,16 +179,21 @@ T.Control {
         let v;
         if (ranged && logarithmic && from > 0) {
             const p0 = _positionOf(_scrubStart);
+            // Logarithmic: travel is a fraction of the range per pixel (one field
+            // width, at least 160 px, covers the whole range).
             _scrubTravel += dx / Math.max(160, width) * speed;
             const p = Math.min(1, Math.max(0, p0 + _scrubTravel));
             _scrubTravel = p - p0;
             v = _valueAt(p);
         } else {
+            // Linear: a ranged field covers its range in one field width (at least
+            // 160 px); an unranged one moves half a step per pixel.
             _scrubTravel += dx * (ranged ? (to - from) / Math.max(160, width) : step / 2) * speed;
             const raw = _scrubStart + _scrubTravel;
             v = _limit(raw, _scrubStart);
             if (!wrap && v !== raw)
                 _scrubTravel = v - _scrubStart;             // at a limit: no dead travel on the way back
+            // Land on multiples of the step (of a tenth of it with Ctrl held).
             const q = step * (fine ? Theme.fineFactor : 1);
             if (q > 0)
                 v = _limit(Math.round(v / q) * q, _scrubStart);
@@ -173,7 +209,9 @@ T.Control {
         control.focus = false;                  // a drag leaves no focus behind for the wheel to act on
     }
 
-    // Typing. `replacement` starts the text with what the user just typed.
+    // Typing. Shows the text input over the value. `replacement` starts the text
+    // with what the user just typed (a key pressed on a focused field);
+    // without it, the current value's text is shown, all selected.
     function beginEdit(replacement) {
         if (!enabled || edit.readOnly || editing)
             return;
@@ -189,7 +227,7 @@ T.Control {
     }
 
     // Applies the typed text. Returns false, and stays in editing, when the
-    // text can't be understood.
+    // text can't be understood (the error shows as a ring and a tooltip).
     function commitEdit(): bool {
         if (!editing)
             return true;
@@ -198,6 +236,7 @@ T.Control {
             _endEdit();
             return true;
         }
+        // "=expr" in a field that takes expressions: hand the expression over.
         if (text[0] === "=" && edit.acceptsExpressions) {
             _endEdit();
             edit.setExpression(text.slice(1).trim());
@@ -213,6 +252,7 @@ T.Control {
             listHandler(r.list);
             return true;
         }
+        // The typed number is in display units (e.g. a percentage); convert back.
         const typed = r.value / displayScale;
         const v = _clean(_limit(typed));
         if (!edit.same(v, typed))
@@ -223,27 +263,30 @@ T.Control {
 
     function cancelEdit() { _endEdit(); }
 
-    // ---- internals
+    // ---- internals (underscore = not part of the API)
 
-    property bool _scrub: false
-    property bool _scrubCancelled: false
-    property real _scrubStart: 0
-    property real _scrubTravel: 0
-    property real _wheel: 0
-    property string _inputError
-    property string _editStartText
+    property bool _scrub: false   // a drag is in progress
+    property bool _scrubCancelled: false   // Esc was pressed during the drag: ignore the rest of it
+    property real _scrubStart: 0   // the value the drag started from
+    property real _scrubTravel: 0   // how far the drag has moved the value so far
+    property real _wheel: 0   // wheel movement not yet used up as a whole notch
+    property string _inputError   // why the typed text was refused ("" when it wasn't)
+    property string _editStartText   // the text editing started with, to detect "nothing typed"
     readonly property bool _focused: control.activeFocus || input.activeFocus
     // The display dropped decimals or the suffix for want of room.
     readonly property bool _cut: !edit.mixed && !textFromValue
                                  && (displayText !== _format(Number(edit.shown) * displayScale, Math.max(0, decimals))
                                      || (suffix !== "" && !suffixText.visible))
+    // The colour of the value text in each state.
     readonly property color _ink: !enabled ? Theme.textTertiary
                                   : edit.driven ? Theme.driven
                                   : edit.mixed ? Theme.textSecondary
                                   : edit.invalid ? Theme.textTertiary : Theme.text
 
+    // Losing focus ends a run of key or wheel steps.
     on_FocusedChanged: if (!_focused) edit.flush()
 
+    // Hides the text input, keeping keyboard focus on the field itself.
     function _endEdit() {
         if (!editing)
             return;
@@ -266,6 +309,8 @@ T.Control {
         }
     }
 
+    // The text editing starts from: empty for a mixed value, "=expression" for a
+    // driven one, otherwise the full-precision number (not the rounded display).
     function _editText(): string {
         if (edit.mixed)
             return "";
@@ -274,11 +319,16 @@ T.Control {
         return _plain(Number(edit.shown) * displayScale);
     }
 
+    // Reads typed text. Returns { ok, value } or { ok: false, error }, or
+    // { ok, list } for a list of numbers. Order: strip the suffix, then try the
+    // app's own parser, then a list, then Quilt's arithmetic (Expr.js).
     function _parse(text: string): var {
         let t = text;
         // The field's own suffix is accepted and ignored: "45°", "12 px". (But
         // "5cm" in a field of metres is a unit, not 5c followed by the suffix.)
         const unit = suffix.trim();
+        // The regular expression /[A-Za-z_]{2}$/ checks that the suffix isn't the
+        // end of a longer word (a unit name).
         if (unit !== "" && t.endsWith(unit) && !/[A-Za-z_]{2}$/.test(t.slice(0, t.length - unit.length + 1)))
             t = t.slice(0, -unit.length).trim();
         if (valueFromText) {
@@ -292,6 +342,7 @@ T.Control {
         }
         if (t[0] === "=")
             t = t.slice(1);
+        // `current` lets "+=10" add to the current value.
         return Expr.compute(t, {
             units: units,
             resolve: resolver,
@@ -306,8 +357,12 @@ T.Control {
         if (reference !== undefined && ranged) {
             if (wrap) {
                 const span = to - from;
+                // Wrapping: bring the value back into [from, to) by modulo arithmetic.
+                // (The double % makes negative values wrap correctly too.)
                 return from + ((((v - from) % span) + span) % span);
             }
+            // Widened to include the start value, so a value already outside the soft
+            // range doesn't jump into it when the drag begins.
             lo = Math.max(lo, Math.min(from, reference));
             hi = Math.min(hi, Math.max(to, reference));
         }
@@ -316,9 +371,13 @@ T.Control {
 
     // Removes floating-point fuzz (0.30000000000000004), and fractions of ints.
     function _clean(v: real): real {
+        // toPrecision(12) keeps 12 significant digits, which drops the binary
+        // rounding noise; parseFloat turns the text back into a number.
         return integer ? Math.round(v) : parseFloat(v.toPrecision(12));
     }
 
+    // The number with at most `places` decimals and no trailing zeros
+    // ("1.500" -> "1.5", "2.000" -> "2"). Never "-0".
     function _format(v: real, places: int): string {
         let s = v.toFixed(places);
         if (places > 0)
@@ -326,10 +385,12 @@ T.Control {
         return Number(s) === 0 ? "0" : s;
     }
 
+    // The number at full useful precision, for editing and copying.
     function _plain(v: real): string {
         return String(parseFloat(v.toPrecision(12)));
     }
 
+    // Where a value sits along the soft range, 0..1 (logarithmic or linear).
     function _positionOf(v: real): real {
         if (!ranged)
             return 0;
@@ -338,19 +399,24 @@ T.Control {
         return Math.min(1, Math.max(0, p));
     }
 
+    // The inverse: the value at a position 0..1 along the range.
     function _valueAt(p: real): real {
         const t = Math.min(1, Math.max(0, p));
         return logarithmic && from > 0 ? from * Math.pow(to / from, t) : from + (to - from) * t;
     }
 
+    // ---- the control's own properties (sizes, focus, accessibility)
     implicitWidth: 96
     implicitHeight: Theme.controlHeight
     leftPadding: steppers ? Theme.controlHeight : Theme.controlPadding
     rightPadding: steppers ? Theme.controlHeight : Theme.controlPadding
+    // Reachable with Tab, but not focused by a click (a click starts typing in
+    // the inner TextInput instead).
     activeFocusOnTab: true
     focusPolicy: Qt.TabFocus
     opacity: enabled ? 1 : 0.4
 
+    // Accessibility: what a screen reader announces.
     Accessible.role: ranged ? Accessible.Slider : Accessible.SpinBox
     Accessible.name: lead
     Accessible.description: [edit.mixed ? "" : displayText + suffix, edit.stateText].filter(t => t !== "").join(", ")
@@ -362,9 +428,12 @@ T.Control {
     font.pixelSize: Theme.fontSize
     font.features: ({ "tnum": 1 })              // digits of equal width: nothing shifts while dragging
 
+    // Keys while the field has focus but isn't being typed into. `event =>`
+    // receives the key event; setting event.accepted stops it going further.
     Keys.onPressed: event => {
         if (control.editing)
             return;
+        // "plain": no Ctrl/Alt/Meta, so a typed character is text, not a shortcut.
         const plain = !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier));
         if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
             control.stepBy(event.key === Qt.Key_Up ? 1 : -1, event.modifiers);
@@ -391,8 +460,10 @@ T.Control {
         event.accepted = true;
     }
 
+    // Measures text widths in the field's font (used by displayText).
     FontMetrics { id: metrics; font: control.font }
 
+    // The field's background (FieldFrame.qml: a Face in the Field role).
     background: FieldFrame {
         id: frame
         hovered: mouse.containsMouse || minus.containsMouse || plus.containsMouse
@@ -405,6 +476,7 @@ T.Control {
         level: control.position
         levelActive: control._scrub
 
+        // The slider fill, drawn from the left up to the value's position.
         Rectangle {
             z: 3                                // over the ring, as before
             visible: frame.leveled && !frame.skinned
@@ -419,6 +491,7 @@ T.Control {
         }
     }
 
+    // What is drawn inside the field.
     contentItem: Item {
         id: content
 
@@ -426,6 +499,7 @@ T.Control {
         readonly property real room: width - (leadText.visible ? leadText.width + 6 : 0)
                                      - (badge.visible ? badge.width + 4 : 0)
 
+        // The optional dim lead label ("X").
         Text {
             id: leadText
             anchors.verticalCenter: parent.verticalCenter
@@ -437,6 +511,7 @@ T.Control {
             renderType: Theme.textRenderType
         }
 
+        // The value and suffix, shown when not typing.
         Row {
             id: shown
             anchors.verticalCenter: parent.verticalCenter
@@ -475,6 +550,7 @@ T.Control {
             renderType: Theme.textRenderType
         }
 
+        // The text input, shown only while typing (see beginEdit).
         TextInput {
             id: input
             anchors {
@@ -486,6 +562,7 @@ T.Control {
             visible: false
             clip: true
             selectByMouse: true
+            // A theme may give text fields its own cursor shape (see Caret.qml).
             cursorDelegate: Theme._ownCaret ? caret : null
             horizontalAlignment: control.steppers ? TextInput.AlignHCenter : TextInput.AlignLeft
             color: Theme.text
@@ -493,6 +570,7 @@ T.Control {
             selectedTextColor: Theme.text
             font: control.font
             renderType: Theme.textRenderType
+            // Hints for on-screen keyboards: no word suggestions or capitals.
             inputMethodHints: Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
 
             onTextEdited: control._inputError = ""
@@ -525,8 +603,9 @@ T.Control {
         }
     }
 
-    // Click to type, drag sideways to scrub. A drag that starts mostly
-    // vertical is neither, so scrolling a panel by pen or trackpad is safe.
+    // A MouseArea receives presses, moves and releases. Click to type, drag
+    // sideways to scrub. A drag that starts mostly vertical is neither, so
+    // scrolling a panel by pen or trackpad is safe.
     MouseArea {
         id: mouse
         anchors.fill: parent
@@ -535,6 +614,7 @@ T.Control {
         enabled: control.enabled && !control.editing
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton
+        // While scrubbing, no parent (such as a Flickable) may take the drag over.
         preventStealing: control._scrub
         cursorShape: control.canScrub ? Qt.SizeHorCursor
                    : edit.readOnly ? Qt.ArrowCursor : Qt.IBeamCursor
@@ -556,6 +636,8 @@ T.Control {
                 control.scrubBy(event.x - lastX, event.modifiers);
                 lastX = event.x;
             } else if (!decided) {
+                // Not yet decided: wait until the pointer has moved dragThreshold pixels,
+                // then decide by direction.
                 const dx = Math.abs(event.x - pressX), dy = Math.abs(event.y - pressY);
                 if (dx >= Theme.dragThreshold && dx >= dy) {
                     decided = true;
@@ -569,9 +651,11 @@ T.Control {
         onReleased: {
             if (control._scrub)
                 control.scrubEnd(true);
+            // A press and release without a drag is a click: start typing.
             else if (!decided && containsMouse)
                 control.beginEdit();
         }
+        // The system took the pointer away (a popup opened, say): cancel the drag.
         onCanceled: control.scrubEnd(false)
     }
 
@@ -581,6 +665,8 @@ T.Control {
         enabled: control._focused && control.enabled
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => {
+            // A wheel notch is 120 units; trackpads send many small deltas. Collect
+            // them and step once per whole notch.
             control._wheel += event.angleDelta.y;
             while (Math.abs(control._wheel) >= 120) {
                 const n = control._wheel > 0 ? 1 : -1;
@@ -590,6 +676,8 @@ T.Control {
         }
     }
 
+    // The − and + buttons of a stepper field (an inline component, used twice
+    // below: `minus` at the left, `plus` at the right).
     component StepButton: MouseArea {
         id: button
         required property int direction
@@ -607,6 +695,7 @@ T.Control {
         onReleased: repeat.stop()
         onCanceled: repeat.stop()
 
+        // The button's highlight, shown while hovered or pressed.
         Face {
             anchors.fill: parent
             anchors.margins: 2
@@ -659,7 +748,9 @@ T.Control {
         }
     }
 
+    // The value plumbing (see ValueEdit.qml): every change above goes through it.
     ValueEdit { id: edit; owner: control; live: control.live }
 
+    // The theme's custom text cursor, created only if the theme asks for one.
     Component { id: caret; Caret { } }
 }

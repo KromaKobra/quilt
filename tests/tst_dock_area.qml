@@ -7,6 +7,16 @@ import "../Quilt/LayoutTree.js" as Tree
 // Integration tests: real DockAreas, panels and pop-out windows, rendered
 // with the offscreen platform. The platform drag-and-drop loop can't run
 // headless, so drag tests drive the same entry points the DropAreas call.
+//
+// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+//   - The root item is the test's window content.
+//   - Each `Component { id: ... }` is a template for the thing under test;
+//     every test creates a fresh one with make() / createTemporaryObject().
+//   - The `TestCase` runs every function whose name starts with test_, one
+//     after another, once the window is shown (`when: windowShown`). Inside
+//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
+//     verify(), tryCompare() and tryVerify() check the results (the try*
+//     forms wait for something that happens a little later).
 Item {
     id: root
     width: 1200
@@ -54,6 +64,7 @@ Item {
         }
     }
 
+    // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         id: test
         name: "DockArea"
@@ -61,12 +72,15 @@ Item {
 
         property var area: null
 
+        // Runs before every test function.
         function init() {
             area = createTemporaryObject(dockComponent, root);
             verify(area);
             verify(area.isMain);
         }
 
+        // A tree as short text, e.g. "row(tabs[a*],tabs[b*])" (* marks the
+        // current tab): easy to compare in an assertion.
         function shape(node) {
             if (!node)
                 return "null";
@@ -75,6 +89,7 @@ Item {
             return node.type + "(" + node.children.map(shape).join(",") + ")";
         }
 
+        // The stack holding a panel in area `a`, and that stack's rectangle.
         function stackOf(panelId, a) {
             return Tree.findStackOf((a || area).root, panelId);
         }
@@ -439,10 +454,12 @@ Item {
         readonly property var gridColumns: ({ row: [ { column: [ { tabs: ["a"] }, { tabs: ["c"] } ] },
                                                      { column: [ { tabs: ["b"] }, { tabs: ["d"] } ] } ] })
 
+        // A DockArea of four panels arranged by `layout`, for split-line tests.
         function grid(layout) {
             return createTemporaryObject(gridComponent, root, { defaultLayout: layout });
         }
 
+        // A panel's on-screen width and height.
         function widthOf(g, id) { return stackRect(id, g).width; }
         function heightOf(g, id) { return stackRect(id, g).height; }
 

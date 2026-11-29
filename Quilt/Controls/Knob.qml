@@ -11,23 +11,29 @@ import Quilt.Style
 //
 // Drag up for more and down for less (Shift x10, Ctrl x0.1, Esc cancels).
 // Click to type a value. The caption shows the value while you hover or drag.
+//
+// Built on the plain T.Control. The dial is drawn by DialFace (Quilt.Style);
+// a MouseArea turns vertical drags into value changes; clicking shows a
+// NumberField over the dial for typing (the Loader near the bottom).
 T.Control {
     id: control
 
     property real value: 0
     property real from: 0
     property real to: 1
-    property real step: (to - from) / 100
+    property real step: (to - from) / 100   // one key/wheel step: 1% of the range by default
     property bool logarithmic: false        // spread the range logarithmically: frequencies, zoom (needs from > 0)
-    property int decimals: 2
-    property real displayScale: 1
-    property string suffix
+    property int decimals: 2                // decimals shown
+    property real displayScale: 1           // shown = value * displayScale (100 for a percentage)
+    property string suffix                  // text after the number: " Hz", "%"
     property string text                    // the caption beneath
     property bool bipolar: false            // draw the arc from the middle of the range (pan)
     property bool valueVisible: false       // always show the value instead of the caption
     property real size: 32                  // diameter of the dial
-    property bool live: true
+    property bool live: true                // false: one `edited` at the end of a drag
 
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -41,6 +47,7 @@ T.Control {
     readonly property real position: _positionOf(Number(edit.shown))    // 0..1 along the arc
     readonly property string displayText: edit.mixed ? qsTr("Mixed") : _format(Number(edit.shown)) + suffix
 
+    // The edit transaction (see ValueEdit.qml).
     signal editStarted()
     signal edited(real value)
     signal editFinished(bool committed)
@@ -50,7 +57,7 @@ T.Control {
     function setExpression(text: string) { edit.setExpression(text); }
     function increase() { _step(1, Qt.NoModifier); }
     function decrease() { _step(-1, Qt.NoModifier); }
-    function activate() { if (!_locked) _typing = true; }
+    function activate() { if (!_locked) _typing = true; }   // what clicking (or the row label) does: type a value
     function copyText(): string { return edit.mixed ? "" : String(parseFloat((Number(edit.shown) * displayScale).toPrecision(12))); }
     function pasteText(text: string) {
         const r = Expression.evaluate(text, { current: Number(edit.shown) * displayScale });
@@ -59,13 +66,15 @@ T.Control {
     }
 
     readonly property bool _locked: edit.readOnly || edit.driven || !enabled
-    property bool _dragging: false
-    property bool _cancelled: false
-    property bool _typing: false
+    property bool _dragging: false          // a drag is in progress
+    property bool _cancelled: false         // Esc was pressed during the drag
+    property bool _typing: false            // the type-in field is showing
     property real _start: 0                 // position (0..1) where the drag began
-    property real _travel: 0
+    property real _travel: 0                // how far the drag has moved, as a fraction of the range
+    // Whether the scale is logarithmic (only possible for a positive range).
     readonly property bool _log: logarithmic && from > 0 && to > from
 
+    // Where a value sits along the arc, 0..1.
     function _positionOf(v: real): real {
         if (!(to > from))
             return 0;
@@ -73,7 +82,8 @@ T.Control {
         return Math.min(1, Math.max(0, p));
     }
 
-    // The value at `p` (0..1) along the arc, as fine as `fine` allows.
+    // The value at `p` (0..1) along the arc, as fine as `fine` allows (1, or
+    // less than 1 with Ctrl for finer steps).
     function _valueAt(p: real, fine: real): real {
         const t = Math.min(1, Math.max(0, p));
         if (!_log)
@@ -85,6 +95,7 @@ T.Control {
 
     function _doneTyping() { _typing = false; }
 
+    // The value as text, with trailing zeros dropped.
     function _format(v: real): string {
         let s = (v * displayScale).toFixed(Math.max(0, decimals));
         if (decimals > 0)
@@ -101,6 +112,7 @@ T.Control {
         return parseFloat(r.toPrecision(12));
     }
 
+    // One keyboard or wheel step; Shift x10, Ctrl x0.1.
     function _step(n: int, modifiers: int) {
         if (_locked || edit.mixed)
             return;
@@ -126,6 +138,7 @@ T.Control {
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSizeSmall
 
+    // Arrow keys step; Esc cancels a drag; Enter or F2 types a value.
     Keys.onPressed: event => {
         const up = event.key === Qt.Key_Up || event.key === Qt.Key_Right;
         if (up || event.key === Qt.Key_Down || event.key === Qt.Key_Left) {
@@ -142,6 +155,8 @@ T.Control {
     }
 
     contentItem: Item {
+        // The dial (see Quilt/Style/DialFace.qml). A bipolar knob (pan) draws its
+        // arc from the middle.
         DialFace {
             id: dial
             anchors.horizontalCenter: parent.horizontalCenter
@@ -175,6 +190,8 @@ T.Control {
         }
     }
 
+    // A press that moves vertically past the drag threshold starts a drag; a
+    // press and release without moving is a click (type a value).
     MouseArea {
         id: mouse
         anchors.fill: parent
@@ -242,6 +259,7 @@ T.Control {
     }
 
     // Click to type: a number field appears over the dial.
+    // `Loader` creates the NumberField only while typing, and destroys it after.
     Loader {
         active: control._typing
         anchors.horizontalCenter: parent.horizontalCenter

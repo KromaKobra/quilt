@@ -10,6 +10,7 @@
 set -eu
 cd "$(dirname "$0")"
 
+# Find Qt's tool directory (as run-tests.sh does).
 if [ -z "${QT_BIN:-}" ]; then
     for tool in "qtpaths6 --query" "qtpaths --query" "qmake6 -query" "qmake -query"; do
         if QT_BIN="$($tool QT_INSTALL_BINS 2>/dev/null)" && [ -n "$QT_BIN" ]; then
@@ -29,6 +30,8 @@ export XDG_CONFIG_HOME
 trap 'rm -rf "$XDG_CONFIG_HOME"' EXIT
 
 # (qmltestrunner only finds tst_*.qml in a directory, so name each file.)
+# -minimumtotal 2000: repeat each benchmark for at least 2 seconds.
+# The final grep keeps only the result lines.
 if [ "$#" -gt 0 ]; then
     "$QT_BIN/qmltestrunner" -import . "$@" -minimumtotal 2000
 else

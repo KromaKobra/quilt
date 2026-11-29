@@ -10,24 +10,38 @@ import "ColorUtil.js" as ColorUtil
 //
 // The picker holds hue, saturation and value itself while it is open, so
 // dragging to black, white or grey never loses the hue.
+//
+// HSV: a colour as Hue (which colour: 0..1 around the colour wheel),
+// Saturation (0 grey .. 1 vivid) and Value (0 black .. 1 bright). The picker
+// keeps h, s, v and a (alpha, opacity) as its own numbers, and every part of
+// it reads and writes those; `color` is computed from them. Every change is
+// announced with picked(color); ColorField turns that into an edit.
+//
+// A T.Popup is Qt's popup template: it floats above the window and closes
+// by its closePolicy (here: a press outside).
 T.Popup {
     id: picker
 
-    property bool alpha: true
-    property var swatches: []
+    property bool alpha: true               // show and edit opacity
+    property var swatches: []               // the app's palette, shown at the bottom
     property color original: "black"        // the colour the picker opened with
-    property bool cancelled: false
+    property bool cancelled: false          // closed with Esc: ColorField restores `original`
 
+    // The colour being edited, as HSV and alpha, each 0..1.
     property real h: 0
     property real s: 0
     property real v: 0
     property real a: 1
+    // The colour, the pure hue (for the square's gradient), and the colour
+    // without its opacity.
     readonly property color color: Qt.hsva(h, s, v, alpha ? a : 1)
     readonly property color hueColor: Qt.hsva(h, 1, 1, 1)
     readonly property color opaque: Qt.hsva(h, s, v, 1)
 
+    // Each change the user makes, as a colour.
     signal picked(color color)
 
+    // Starts the picker on colour `c` (called by ColorField before opening).
     function load(c: color) {
         original = c;
         cancelled = false;
@@ -52,6 +66,7 @@ T.Popup {
         a = c.a;
     }
 
+    // Sets all four channels (clamped to 0..1) and announces the colour.
     function _set(nh: real, ns: real, nv: real, na: real) {
         const clamp = x => Math.min(1, Math.max(0, x));
         h = clamp(nh);
@@ -61,11 +76,13 @@ T.Popup {
         picked(color);
     }
 
+    // Takes a whole colour (a swatch, typed RGB or hex) and announces it.
     function _take(c: color) {
         _adopt(c);
         picked(color);
     }
 
+    // Opens just below its parent (the ColorField), aligned to its left edge.
     x: 0
     y: parent ? parent.height + 4 : 0
     padding: 10
@@ -82,13 +99,16 @@ T.Popup {
 
     background: PopupBackground { }
 
+    // A checkerboard, shown behind see-through colours (an 8 x 8 PNG embedded
+    // as text and tiled).
     component Checker: Image {
         source: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAAAAADhZOFXAAAAFklEQVR42mPoAYI0IGDAwwARIA4eBgBBhB5BaFSA3gAAAABJRU5ErkJggg=="
         fillMode: Image.Tile
         smooth: false
     }
 
-    // A strip the pointer drags along: hue, alpha.
+    // A strip the pointer drags along: hue, alpha. A small inline component
+    // used twice below; the strip's picture is given as its child.
     component Strip: Item {
         id: strip
         property real position: 0
@@ -96,6 +116,7 @@ T.Popup {
         width: parent.width
         height: 12
 
+        // The marker showing the current position.
         Rectangle {
             x: Math.round(strip.position * (strip.width - width))
             y: -2
@@ -112,6 +133,8 @@ T.Popup {
             anchors.margins: -3
             preventStealing: true
             property real last: 0
+            // `(event.x - 3 - 3) / (strip.width - 6)`: the pointer as a 0..1 position
+            // along the strip (allowing for the 3 px margin and half the 6 px marker).
             onPressed: event => { last = event.x; strip.moved((event.x - 3 - 3) / (strip.width - 6)); }
             onPositionChanged: event => {
                 // Ctrl: a tenth of the speed, relative to where the marker is.
@@ -129,6 +152,7 @@ T.Popup {
         spacing: 8
         focus: true
 
+        // Esc cancels (restore the original), Enter keeps; both close.
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Escape) {
                 picker.cancelled = true;
@@ -141,7 +165,9 @@ T.Popup {
             event.accepted = true;
         }
 
-        // Saturation across, value up.
+        // Saturation across, value up: the big square. Drawn as two gradients
+        // stacked: white to the pure hue, left to right; then transparent to
+        // black, top to bottom.
         Item {
             id: square
             width: parent.width
@@ -164,6 +190,7 @@ T.Popup {
                     GradientStop { position: 1; color: "black" }
                 }
             }
+            // The marker at (saturation, value).
             Rectangle {
                 x: Math.round(picker.s * square.width - width / 2)
                 y: Math.round((1 - picker.v) * square.height - height / 2)
@@ -194,14 +221,17 @@ T.Popup {
                     pressX = lastX = event.x;
                     pressY = lastY = event.y;
                     axis = 0;
+                    // A press jumps the marker to the pointer.
                     picker._set(picker.h, event.x / width, 1 - event.y / height, picker.a);
                 }
                 onPositionChanged: event => {
+                    // Ctrl: move by a tenth of the pointer's movement, for fine control.
                     const fine = (event.modifiers & Qt.ControlModifier) !== 0;
                     let ns = fine ? picker.s + (event.x - lastX) / width * Theme.fineFactor : event.x / width;
                     let nv = fine ? picker.v - (event.y - lastY) / height * Theme.fineFactor : 1 - event.y / height;
                     lastX = event.x;
                     lastY = event.y;
+                    // Shift: once the pointer has moved 3 px, lock to the main direction.
                     if (event.modifiers & Qt.ShiftModifier) {
                         if (axis === 0 && Math.max(Math.abs(event.x - pressX), Math.abs(event.y - pressY)) > 3)
                             axis = Math.abs(event.x - pressX) >= Math.abs(event.y - pressY) ? 1 : 2;
@@ -217,6 +247,9 @@ T.Popup {
             }
         }
 
+        // The hue strip: a rainbow gradient (red, yellow, green, cyan, blue,
+        // magenta, back to red). 0.9999 instead of 1 keeps the hue from wrapping
+        // round to 0.
         Strip {
             position: picker.h
             onMoved: p => picker._set(Math.min(0.9999, p), picker.s, picker.v, picker.a)
@@ -236,6 +269,7 @@ T.Popup {
             }
         }
 
+        // The opacity strip: from transparent to the opaque colour, over a checkerboard.
         Strip {
             visible: picker.alpha
             position: picker.a
@@ -281,6 +315,7 @@ T.Popup {
                 }
             }
 
+            // Which number fields to show below: HSV, RGB or the hex text.
             SegmentedButton {
                 id: mode
                 width: parent.width - 56
@@ -289,6 +324,8 @@ T.Popup {
             }
         }
 
+        // H (0..360 degrees), S and V (0..100 %), and A. Only one of the three rows
+        // below is visible, chosen by `mode`.
         Row {
             width: parent.width
             spacing: 4
@@ -356,6 +393,8 @@ T.Popup {
         }
 
         // The application's palette, then the colours used recently.
+        // Swatches: the app's palette, then the recent colours (ColorHistory).
+        // A Flow lays items out left to right, wrapping onto new lines.
         Flow {
             width: parent.width
             spacing: 4

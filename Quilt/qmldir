@@ -1,3 +1,8 @@
+# qmldir: the table of contents of the `Quilt` (docking) module. QML reads it
+# when an app writes `import Quilt`. Each line maps a type name to its file
+# ("DockArea 1.0 DockArea.qml"); `internal` types can only be used by files
+# inside this module. See Quilt/Style/qmldir for the format in more detail.
+#
 module Quilt
 
 # Theme, Icon, Menu and ToolTip come along with `import Quilt`

@@ -6,6 +6,16 @@ import Quilt.Controls
 
 // What assistive technology is told: each control's role, its name (the
 // row label), and its value and state in words.
+//
+// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+//   - The root item is the test's window content.
+//   - Each `Component { id: ... }` is a template for the thing under test;
+//     every test creates a fresh one with make() / createTemporaryObject().
+//   - The `TestCase` runs every function whose name starts with test_, one
+//     after another, once the window is shown (`when: windowShown`). Inside
+//     them, mousePress/mouseMove/keyClick simulate a user, and compare(),
+//     verify(), tryCompare() and tryVerify() check the results (the try*
+//     forms wait for something that happens a little later).
 Item {
     id: root
     width: 420
@@ -41,10 +51,13 @@ Item {
     Slider { id: slider; x: 100; y: 440; value: 0.25 }
     IconButton { id: iconButton; x: 20; y: 440; iconName: "reset"; tip: "Reset view" }
 
+    // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         name: "Accessibility"
         when: windowShown
 
+        // Searches the item tree under `item` for the first item where
+        // predicate(item) is true (depth-first), or returns null.
         function find(item, predicate) {
             if (predicate(item))
                 return item;

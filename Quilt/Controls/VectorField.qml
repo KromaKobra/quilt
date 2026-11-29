@@ -12,10 +12,16 @@ import Quilt.Style
 // edits come back as the same kind. Each component is a NumberField, so it
 // drags, types and steps like one. Typing or pasting "1, 2, 3" into any
 // component fills them all.
+//
+// HOW IT WORKS. The value (whatever kind it is) is split into a plain list
+// of numbers (_split), one NumberField is shown per number, and an edit to
+// any of them is joined back into the original kind (_join) and reported
+// through `edit`. The component fields report their own transactions, which
+// are forwarded into this control's single transaction.
 T.Control {
     id: control
 
-    property var value: [0, 0, 0]
+    property var value: [0, 0, 0]           // the vector; see above for the kinds accepted
     property var labels                     // default: X Y Z W, or W H for a size
     property bool linkable: false           // show the chain toggle
     property bool linked: false             // editing one component scales the others in proportion
@@ -32,6 +38,8 @@ T.Control {
     property string suffix
     property bool live: true
 
+    // Parameter state: the same members on every value control (see
+    // ValueEdit.qml and docs/controls-guide.md §5-6).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
@@ -43,8 +51,9 @@ T.Control {
 
     readonly property bool modified: edit.modified
     readonly property bool fillsRow: true
-    readonly property int count: _parts.length
+    readonly property int count: _parts.length   // how many components (2 to 4)
 
+    // The edit transaction (see ValueEdit.qml).
     signal editStarted()
     signal edited(var value)
     signal editFinished(bool committed)
@@ -52,11 +61,13 @@ T.Control {
 
     function reset() { edit.reset(); }
     function setExpression(text: string) { edit.setExpression(text); }
+    // What clicking the row label does: start typing into the first component.
     function activate() {
         const first = fields.itemAt(0) as NumberField;
         if (first)
             first.beginEdit();
     }
+    // Copy as "1, 2, 3"; paste a list into every component, or one number into all.
     function copyText(): string { return edit.mixed ? "" : _parts.map(n => parseFloat(Number(n).toPrecision(12))).join(", "); }
     function pasteText(text: string) {
         const numbers = Expression.list(text);
@@ -66,13 +77,18 @@ T.Control {
             _fill(0, _parts.map(() => Number(text)));
     }
 
+    // The current value as a list of numbers.
     readonly property var _parts: _split(edit.shown)
+    // The letters shown inside each component.
     readonly property var _labels: labels !== undefined && labels !== null ? labels
                                    : _kind(edit.shown) === "size" ? ["W", "H"]
                                    : _kind(edit.shown) === "rect" ? ["X", "Y", "W", "H"] : ["X", "Y", "Z", "W"]
+    // Too narrow for the components side by side (under 52 px each): stack them.
     readonly property bool _stacked: count > 0 && (availableWidth - (linkable ? 24 : 0)) / count < 52
-    property var _linkStart: []
+    property var _linkStart: []   // the components when a linked edit began, to scale from
 
+    // Which kind of value `v` is. QML value types have recognisable members:
+    // a size has width/height, a rect also x/y, a vector3d has z, and so on.
     function _kind(v): string {
         if (v === undefined || v === null)
             return "array";
@@ -89,6 +105,7 @@ T.Control {
         return String(v).indexOf("QPoint") === 0 ? "point" : "vector2d";
     }
 
+    // The value as a plain list of numbers.
     function _split(v): var {
         switch (_kind(v)) {
         case "number": return [v];
@@ -120,6 +137,8 @@ T.Control {
         }
     }
 
+    // Component `index` changed to `v`. When linked, the others are scaled by
+    // the same ratio (from their values when the edit began), so 2:1 stays 2:1.
     function _changed(index: int, v: real) {
         const next = _parts.slice();
         const base = _linkStart[index];
@@ -132,6 +151,7 @@ T.Control {
         edit.set(_join(next));
     }
 
+    // Fills components from `index` onwards with `numbers` (a pasted list).
     function _fill(index: int, numbers) {
         const next = _parts.slice();
         for (let i = 0; i < numbers.length && index + i < next.length; ++i)
@@ -146,6 +166,7 @@ T.Control {
     Accessible.role: Accessible.Grouping
     Accessible.description: [copyText(), edit.stateText].filter(t => t !== "").join(", ")
 
+    // The components, in a Grid: one row normally, one column when stacked.
     contentItem: Item {
         Grid {
             id: grid
@@ -153,6 +174,8 @@ T.Control {
             columns: control._stacked ? 1 : Math.max(1, control.count)
             spacing: 4
 
+            // One NumberField per component (a Repeater with a number as its model
+            // creates that many copies, each with its own `index`).
             Repeater {
                 id: fields
                 model: control.count
@@ -175,10 +198,15 @@ T.Control {
                     live: control.live
                     readOnly: edit.readOnly
                     message: edit.message
+                    // Each component may have its own state (componentStates), else the whole
+                    // vector's.
                     paramState: control.componentStates && control.componentStates[index] !== undefined
                                 ? control.componentStates[index] : edit.state
+                    // A list typed or pasted into a component fills from the first component
+                    // (a full list) or from this one (a shorter list).
                     listHandler: numbers => control._fill(numbers.length >= control.count ? 0 : part.index, numbers)
 
+                    // Forward the component's transaction to the whole vector's.
                     onEditStarted: {
                         edit.begin();
                         control._linkStart = control._split(edit.startValue);
@@ -189,6 +217,7 @@ T.Control {
             }
         }
 
+        // The chain toggle (linkable only).
         IconButton {
             anchors { right: parent.right; top: parent.top }
             width: 20
@@ -200,5 +229,6 @@ T.Control {
         }
     }
 
+    // The value plumbing (see ValueEdit.qml).
     ValueEdit { id: edit; owner: control; fallback: [0, 0, 0]; live: control.live }
 }

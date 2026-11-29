@@ -2,6 +2,8 @@
 
 A hands-on guide: what to run, what to click, and what to edit to see Quilt in another look or another arrangement of panels. For the APIs behind it, see [controls-guide.md §11](controls-guide.md#11-theming) (the Theme tokens) and [integration.md](integration.md) (docking). For tests and screenshots, see [testing.md](testing.md).
 
+> **Words used here:** a *token* is one named design value on `Theme` (a colour, a size); a *theme spec* is a whole theme as data; a *painter* redraws one kind of part. The [glossary](glossary.md#theme-and-drawing) has the rest.
+
 Everything here runs from the repository root. `-I .` puts the `Quilt/` folder on the import path:
 
 ```sh
