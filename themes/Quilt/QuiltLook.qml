@@ -1,9 +1,9 @@
 import QtQuick
 import Quilt.Style
 
-// Quilt's own look: flat fills, hairlines, one accent. The part styles of
-// QuiltSpec, and of any spec that gives no look of its own. A template for
-// writing a Look: every part is styled here.
+// The Quilt theme's look: flat fills, hairlines, one accent. The part
+// styles of QuiltSpec. A template for writing a Look: every part is styled
+// here.
 //
 // Quilt creates one of these per mode; `palette` is that mode's colours.
 // docs/visual-design.md explains the choices; docs/theming.md lists the parts.

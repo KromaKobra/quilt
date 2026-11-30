@@ -1,13 +1,16 @@
 import QtQuick
 import Quilt.Style
 
-// Quilt's own theme: quiet chrome, in a dark and a light version. Always
-// available as Theme.quilt, and what Theme.spec falls back to.
+// Quilt: quiet chrome, in a dark and a light version.
 // docs/visual-design.md explains every value.
 //
-// It has no `look`: a spec without one is drawn by QuiltLook.qml, Quilt's
-// own part styles, in its palette's colours. So a theme that only wants other
-// colours can be a ThemeSpec with two Palettes.
+//     import Quilt.Themes.Quilt
+//     Component.onCompleted: Theme.spec = quilt
+//     QuiltSpec { id: quilt }
+//
+// The palettes are here; the part styles in QuiltLook.qml. A theme that only
+// wants other colours can be a ThemeSpec with two palettes and this look:
+// `look: Component { QuiltLook { } }`.
 ThemeSpec {
     name: "Quilt"
     description: "Quiet chrome: the interface is the quietest thing on screen, and the user's values are the brightest."
@@ -51,4 +54,6 @@ ThemeSpec {
         error: "#f0616d"
         warning: "#e0a53a"
     }
+
+    look: Component { QuiltLook { } }
 }
