@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // VectorField, ColorField (with its picker) and DateField.
 //
@@ -19,6 +20,10 @@ Item {
     id: root
     width: 520
     height: 520
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property vector3d position: Qt.vector3d(1, 2, 3)
     property var pair: [10, 20]

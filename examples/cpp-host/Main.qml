@@ -1,6 +1,8 @@
 import QtQuick
 import Quilt
 import Quilt.Controls
+// The one theme the application uses (linked as Quilt::Themes::Soft).
+import Quilt.Themes.Soft
 // The application's own module: gives the C++ type Shape (shape.h).
 import CppHost
 
@@ -16,6 +18,9 @@ ApplicationWindow {
     minimumHeight: dock.minimumHeight + menus.height
     visible: true
     title: shape.name + " — Quilt C++ host"
+
+    Soft { id: soft }
+    Component.onCompleted: Theme.spec = soft
 
     // A C++ object, created from QML like any QML type.
     Shape { id: shape }

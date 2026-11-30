@@ -36,7 +36,7 @@ Docking never imports `Quilt.Controls`. An application that only wants docking c
 
 ## 1. Add Quilt to your project
 
-Copy the `Quilt/` folder (with its `Style/`, `Controls/` and `Params/` subfolders) into your project, and the `themes/` folder if you want the bundled themes. Quilt's theme engine (`Quilt/Style/native/`) is C++, so Quilt is built with CMake: either into your application, or as plugins you load from an import path. Qt Shader Tools must be installed (it compiles the box shader).
+Copy the `Quilt/` folder (with its `Style/`, `Controls/` and `Params/` subfolders) into your project, and the `themes/` folder unless you write your own theme. Quilt has no theme of its own: an application uses one of the themes in `themes/` (Quilt, Soft, Bauhaus), each its own module, or a `ThemeSpec` it writes, and only that theme is built into it. Quilt's theme engine (`Quilt/Style/native/`) is C++, so Quilt is built with CMake: either into your application, or as plugins you load from an import path. Qt Shader Tools must be installed (it compiles the box shader).
 
 ### Option A: compiled into your application (CMake)
 
@@ -47,14 +47,14 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 ShaderTools)
 qt_standard_project_setup(REQUIRES 6.8)
 
 add_subdirectory(third_party/Quilt Quilt)    # wherever you copied it
-add_subdirectory(third_party/Quilt/themes QuiltThemes)   # optional: the bundled themes (Quilt::Themes)
+add_subdirectory(third_party/Quilt/themes Quilt/Themes)   # the themes; you link one
 
 qt_add_executable(myapp main.cpp)
 qt_add_qml_module(myapp URI MyApp QML_FILES Main.qml)
-target_link_libraries(myapp PRIVATE Qt6::Quick Quilt::Quilt)
+target_link_libraries(myapp PRIVATE Qt6::Quick Quilt::Quilt Quilt::Themes::Soft)
 ```
 
-`Quilt::Quilt` is every module; add `Quilt::Themes` for the bundled themes. To compile in less, link only what you import: `Quilt::Docking` (`import Quilt`), `Quilt::Controls`, `Quilt::Params` or `Quilt::Style`. Linking the target registers its modules with the QML engine, so `main.cpp` needs nothing Quilt-specific:
+`Quilt::Quilt` is every module. To compile in less, link only what you import: `Quilt::Docking` (`import Quilt`), `Quilt::Controls`, `Quilt::Params` or `Quilt::Style`. Themes are the same: link the one you use (`Quilt::Themes::Quilt`, `Quilt::Themes::Soft` or `Quilt::Themes::Bauhaus`) and no other ends up in your binary, fonts included. `Quilt::Themes` is all of them with a catalog for a theme picker: Quilt's examples use it, and an application that uses one theme never needs it. Linking the target registers its modules with the QML engine, so `main.cpp` needs nothing Quilt-specific:
 
 ```cpp
 int main(int argc, char *argv[])
@@ -68,12 +68,12 @@ int main(int argc, char *argv[])
 }
 ```
 
-`examples/cpp-host/` is a complete, buildable version of this setup, with a C++ object edited by Quilt's controls. Name the build directory `Quilt` (the second argument of `add_subdirectory`), or Qt's QML tooling warns that the module's output directory doesn't match its name.
+`examples/cpp-host/` is a complete, buildable version of this setup, with a C++ object edited by Quilt's controls, under Soft alone. Name the build directories `Quilt` and `Quilt/Themes` (the second argument of `add_subdirectory`), or Qt's QML tooling warns that a module's output directory doesn't match its name.
 
 
 ### Option B: plugins on an import path
 
-Quilt's top-level `CMakeLists.txt` builds every module (and `themes/`, when present) as loadable plugins in one folder:
+Quilt's top-level `CMakeLists.txt` builds every module and every theme as loadable plugins in one folder. A plugin loads only when it is imported, so an application that imports one theme loads only that one:
 
 ```sh
 cmake -S path/to/quilt -B build/quilt -G Ninja && cmake --build build/quilt
@@ -95,13 +95,17 @@ This is how Quilt's own examples and tests run. Quilt's QML is compiled into the
 ```qml
 import QtQuick
 import Quilt
-import Quilt.Controls                        // optional: a window in Quilt's theme
+import Quilt.Controls                        // optional: a themed window
+import Quilt.Themes.Soft                     // the one theme the application uses
 
 ApplicationWindow {
     width: 1280; height: 800
     minimumWidth: dock.minimumWidth          // never smaller than the panels allow
     minimumHeight: dock.minimumHeight
     visible: true
+
+    Soft { id: soft }
+    Component.onCompleted: Theme.spec = soft   // no theme is a default: set one
 
     DockArea {
         id: dock

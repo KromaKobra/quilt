@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // ComboBox: choosing by value, the popup, keys, and the parameter states.
 //
@@ -19,6 +20,10 @@ Item {
     id: root
     width: 420
     height: 400
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property string blend: "Normal"
     property int quality: 2

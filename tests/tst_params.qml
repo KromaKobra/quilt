@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes.Quilt
 import Quilt.Params
 
 // Quilt.Params: expressions between parameters, and controls bound to them.
@@ -20,6 +21,10 @@ Item {
     id: root
     width: 420
     height: 300
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property var log: []
 

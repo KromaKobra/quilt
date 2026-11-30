@@ -701,7 +701,7 @@ T.Control {
         onReleased: repeat.stop()
         onCanceled: repeat.stop()
 
-        // The button's face (Part.StepButton). Quilt's own shows only while
+        // The button's face (Part.StepButton). The Quilt theme shows it only while
         // hovered or pressed.
         Part {
             id: stepFace

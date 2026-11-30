@@ -6,8 +6,8 @@ pragma ComponentBehavior: Bound
 //     cmake -S . -B build/quilt && cmake --build build/quilt
 //     qml6 -I build/quilt/qml examples/gallery.qml
 //
-// View › Theme lists Quilt's own theme and, when the themes/ submodule is
-// built, the bundled ones (Quilt.Themes).
+// View › Theme lists every theme in themes/ (Quilt.Themes' Catalog). An
+// application imports only the theme it uses: examples/minimal.qml does.
 //
 // The left column is an Inspector built by hand. The right column holds the
 // controls that live outside a property grid.
@@ -18,6 +18,7 @@ pragma ComponentBehavior: Bound
 // controls, keeping whatever the user sets.
 import QtQuick
 import Quilt.Controls
+import Quilt.Themes
 
 ApplicationWindow {
     id: window
@@ -28,6 +29,10 @@ ApplicationWindow {
     visible: true
     frameless: true   // no system title bar: the TitleBar below draws one
     title: "Quilt controls"
+
+    // Quilt has no theme of its own: start in the catalog's first, unless
+    // one is set already (try-theme.qml sets its own, then opens this file).
+    Component.onCompleted: if (!Theme.spec) Theme.spec = Catalog.themes[0]
 
     // The "document" the controls edit.
     QtObject {
@@ -67,7 +72,7 @@ ApplicationWindow {
                 // One checkable item per theme. An Instantiator makes an object
                 // per model entry; each is added to the menu as it is made.
                 Instantiator {
-                    model: Theme.available
+                    model: Catalog.themes
                     delegate: Action {
                         required property var modelData
                         text: modelData.name

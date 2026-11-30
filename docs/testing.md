@@ -132,9 +132,9 @@ To watch the integration tests run in a real window, drop `QT_QPA_PLATFORM=offsc
 | `tst_inspector.qml` | the label column and its divider; label clicks and label scrubbing; the modified dot and reset; the row menu and the Menu key; sections (toggle, Ctrl+click, keys, modified dot, saved state); filtering; narrow restacking; generated rows from arrays, `ListModel`s and parameter objects; row reuse across selections; custom delegates |
 | `tst_expression.qml` | the parser and evaluator: precedence, functions, constants, units, errors, lists, and that names such as `constructor` reach nothing |
 | `tst_params.qml` | `Parameter`, `ParameterSet`, `MergedParameter`: name lookup, dependency order, cycles and their recovery, add/remove at runtime, save/restore, merged values and edits; controls bound to parameters; the row menu's linking items (Copy Reference, Paste as Link, Edit and Remove Expression) |
-| `tst_chrome.qml` | `Button`, `IconButton` and tooltips; `Menu` and checkable actions following the application; submenus; the `TitleBar` (title, menus, slots, window buttons, resize edges); `ApplicationWindow`; scroll bar, progress bar, busy indicator; the theme switching and overriding; every installed theme meeting its contrast targets in each of its modes |
-| `tst_theme_spec.qml` | the theme engine: switching specs, overrides, derived roles, one-mode themes, reduced motion, borrowed feel, a destroyed spec, shared instances; `ThemeScope` over a subtree and into popups; part styles laying their states over each other, `base`, fallbacks, the press spring |
-| `tst_primitives.qml` | `Box` (corners, shadows and elevation); Quilt's own look part by part; focus rings and flashes made only when needed; painters following the theme and its mode |
+| `tst_chrome.qml` | `Button`, `IconButton` and tooltips; `Menu` and checkable actions following the application; submenus; the `TitleBar` (title, menus, slots, window buttons, resize edges); `ApplicationWindow`; scroll bar, progress bar, busy indicator; the theme switching and overriding; every theme in `themes/` meeting its contrast targets in each of its modes |
+| `tst_theme_spec.qml` | the theme engine: switching specs, overrides, derived roles, one-mode themes, reduced motion, borrowed feel, a destroyed spec, no theme and no look, shared instances; `ThemeScope` over a subtree and into popups; part styles laying their states over each other, `base`, fallbacks, the press spring |
+| `tst_primitives.qml` | `Box` (corners, shadows and elevation); the Quilt theme's look part by part; focus rings and flashes made only when needed; painters following the theme and its mode |
 | `tst_accessibility.qml` | accessible roles, names taken from row labels, values and states described in words |
 
 ### What can't be automated
@@ -241,7 +241,7 @@ shot /tmp/dropdown.png
 eval Theme.dark = false
 wait 300
 shot /tmp/dropdown-light.png
-eval Theme.spec = Theme.available[1]    # the first bundled theme (Soft), when installed
+eval Theme.spec = Catalog.themes[1]     # the gallery's second theme (Soft)
 wait 300
 shot /tmp/dropdown-soft.png
 END
@@ -355,10 +355,14 @@ If you haven't seen Qt Quick Test before, this is the shape of almost every file
 import QtQuick
 import QtTest                                  // Qt Quick Test: TestCase, compare(), mouseClick(), …
 import Quilt.Controls
+import Quilt.Themes.Quilt                      // the theme the tests run under
 
 Item {                                         // the window's content while the tests run
     id: root
     width: 420; height: 400
+
+    QuiltSpec { id: quilt }                    // Quilt has no theme of its own: set one,
+    Component.onCompleted: Theme.spec = quilt  // as an application does
 
     property real m: 10                        // stands in for the application's data
     property var log: []                       // what the control's signals reported

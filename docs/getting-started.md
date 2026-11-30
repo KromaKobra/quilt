@@ -40,6 +40,7 @@ Things to try right away:
 import QtQuick
 import Quilt
 import Quilt.Controls
+import Quilt.Themes.Quilt
 ```
 
 Each `import` makes a module's types available in this file:
@@ -49,6 +50,9 @@ Each `import` makes a module's types available in this file:
 | `import QtQuick` | Qt's basic types: `Item`, `Rectangle`, `Text`, `ListView`, … |
 | `import Quilt` | Docking: `DockArea`, `DockPanel`, `Dock` |
 | `import Quilt.Controls` | Controls and the grid: `NumberField`, `Inspector`, `PropertyRow`, a themed `ApplicationWindow`, and (brought along) the `Theme` |
+| `import Quilt.Themes.Quilt` | One theme, `QuiltSpec`: the look the window draws in |
+
+Quilt has no theme of its own, and no theme is a default: an app imports the one it uses, and only that one is loaded. `themes/` has three (Quilt, Soft and Bauhaus), and a theme of your own is a `ThemeSpec` ([theming](theming.md)).
 
 ## 3. The window
 
@@ -60,11 +64,16 @@ ApplicationWindow {
     minimumHeight: dock.minimumHeight
     visible: true
     title: "Quilt — minimal"
+
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
     …
 }
 ```
 
 `ApplicationWindow` here is Quilt's version of Qt's window: it paints the theme's background colour and gives Qt's own controls a matching palette. Everything declared inside it is the window's content.
+
+`QuiltSpec { id: quilt }` makes the theme, and `Theme.spec = quilt` applies it once the window is complete (`Component.onCompleted`). Without it nothing is styled, and Quilt says so in a warning.
 
 `minimumWidth: dock.minimumWidth` is a **binding**: the window's minimum width always equals the docking area's, which Quilt works out from the panels' own minimum sizes. If panels move or change, the window's minimum follows. `dock` is the `id` of the docking area further down.
 
@@ -186,7 +195,8 @@ Edit `examples/minimal.qml` and run it again after each change.
 | Try | Change |
 |---|---|
 | Put the outliner at the bottom | `area: Dock.Left` → `area: Dock.Bottom` |
-| A light theme | Add `Component.onCompleted: Theme.dark = false` inside `ApplicationWindow` |
+| A light theme | Add `Theme.dark = false` to the window's `Component.onCompleted`: `{ Theme.spec = quilt; Theme.dark = false }` |
+| Another theme | `import Quilt.Themes.Soft` instead, and `Soft { id: quilt }` in place of `QuiltSpec { id: quilt }` |
 | Remember the layout between runs | Add `autoSaveKey: "main"` to the `DockArea` |
 | A new value | Add `property real opacity: 1` to `box`, `opacity: box.opacity` to the `Rectangle`, and a row: `PropertyRow { label: "Opacity"; NumberField { value: box.opacity; from: 0; to: 1; displayScale: 100; suffix: "%"; onEdited: v => box.opacity = v } }` |
 | A panel that can't be closed | Add `closable: false` to a `DockPanel` |

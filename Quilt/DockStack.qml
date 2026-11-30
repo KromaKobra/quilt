@@ -150,7 +150,7 @@ Item {
 
     // ---------------------------------------------------------------------
     //  Background: the panel (Part.Panel, focused while its panel holds the
-    //  focus) and its tab strip over it (Part.TabStrip). In Quilt's own look
+    //  focus) and its tab strip over it (Part.TabStrip). In the Quilt theme
     //  the strip and the content are one surface, parted by a hairline.
 
     Part {
@@ -252,7 +252,7 @@ Item {
                         Accessible.onPressAction: stack.select(modelData)
 
                         // The tab's face (Part.Tab): checked when current, focused when
-                        // its panel is active. Quilt's own underlines the current tab.
+                        // its panel is active. The Quilt theme underlines the current tab.
                         Part {
                             id: tabFace
                             anchors.fill: parent

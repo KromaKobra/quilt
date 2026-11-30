@@ -44,7 +44,8 @@ Quilt.Style  ◄──  Quilt            (docking)
 The rules between layers:
 
 - **Each layer works without the ones beside or above it.** An app can use docking with its own controls, or the controls with no docking at all. Docking never imports `Quilt.Controls`.
-- **Everything still lives in the one `Quilt/` folder.** `Quilt/Style/`, `Quilt/Controls/` and `Quilt/Params/` are subfolders; the bundled themes are a separate folder, `themes/`, kept as a submodule. An app that wants less deletes `Controls/` or `Params/`.
+- **Everything still lives in the one `Quilt/` folder.** `Quilt/Style/`, `Quilt/Controls/` and `Quilt/Params/` are subfolders; the themes are a separate folder, `themes/`, one module each. An app that wants less deletes `Controls/` or `Params/`, and links only the theme it uses.
+- **No theme is built in.** `Quilt.Style` is the theme engine and nothing else: Quilt, Soft and Bauhaus are equals in `themes/`, none a default. An app that draws its own way carries no theme it doesn't use.
 - **One theme engine.** Docking and controls draw every themed surface through `Quilt.Style`'s parts, so they match under any theme without setup. `DockStyle` keeps docking's sizes and timings.
 
 ## Who uses Quilt

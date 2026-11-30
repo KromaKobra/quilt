@@ -15,6 +15,9 @@ qt_standard_project_setup(REQUIRES 6.8)
 # Point this at your copy of the Quilt folder. (The second argument names the
 # build directory; keeping it "Quilt" keeps Qt's tooling happy.)
 add_subdirectory(../../Quilt Quilt)
+# And its themes, of which the application links one (below). The build
+# directory again follows the module name: Quilt/Themes.
+add_subdirectory(../../themes Quilt/Themes)
 
 # The program, and its own QML module "CppHost": Main.qml, plus the C++ type
 # Shape (shape.h), which QML_ELEMENT makes available to QML as `Shape`.
@@ -26,5 +29,6 @@ qt_add_qml_module(quilt-cpp-host
 )
 
 # Quilt::Quilt is every module. Quilt::Docking or Quilt::Controls alone
-# also work, if that is all the application imports.
-target_link_libraries(quilt-cpp-host PRIVATE Qt6::Quick Quilt::Quilt)
+# also work, if that is all the application imports. Quilt has no theme of
+# its own: the application links the one it uses, and no other ends up in it.
+target_link_libraries(quilt-cpp-host PRIVATE Qt6::Quick Quilt::Quilt Quilt::Themes::Soft)

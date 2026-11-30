@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // Slider and Knob: the two continuous controls for use outside a grid.
 //
@@ -19,6 +20,10 @@ Item {
     id: root
     width: 420
     height: 400
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property real v: 0.5
     property var log: []

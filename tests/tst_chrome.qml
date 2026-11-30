@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes
+import Quilt.Themes.Quilt
 
 // The supporting pieces: buttons, menus, tooltips, the title bar, scroll
 // and progress indicators, and the theme itself.
@@ -21,6 +23,10 @@ Item {
     id: root
     width: 480
     height: 360
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property bool grid: false
     property int clicks: 0
@@ -443,10 +449,10 @@ Item {
                 const la = luminance(a), lb = luminance(b);
                 return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
             }
-            // Every installed theme, in each mode it has. A theme may lower a
+            // Every theme in themes/, in each mode it has. A theme may lower a
             // target on purpose (ThemeSpec.contrastTargets), never skip one.
             const defaults = { text: 7, textSecondary: 4.5, textTertiary: 3, accent: 3, driven: 3, error: 3, accentInk: 4.5 };
-            for (const spec of Theme.available) {
+            for (const spec of Catalog.themes) {
                 Theme.spec = spec;
                 for (const dark of [true, false]) {
                     Theme.dark = dark;
@@ -463,7 +469,7 @@ Item {
                     verify(contrast(p.accentInk, p.accent) >= target("accentInk"), tag + "accentInk");
                 }
             }
-            Theme.spec = Theme.quilt;
+            Theme.spec = quilt;
             Theme.dark = true;
         }
 

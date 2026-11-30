@@ -386,9 +386,15 @@ CheckBox {                                  // QtQuick.Controls
 
 A theme decides how everything looks: colours, type, sizes, motion, depth and the shape of every part. The application's theme is on the `Theme` singleton (`Quilt.Style`); docking and the controls draw through the same parts, so they always match. [theming.md](theming.md) explains how themes are made; this is how to use them.
 
+Quilt has no theme of its own, and none is a default. An application imports the one it uses, from `themes/` (each theme is its own module) or written as a `ThemeSpec`, and sets it; until it does, nothing is styled:
+
 ```qml
-// The theme, and its mode, at runtime:
-Theme.spec = Theme.available[1]         // a bundled theme, when Quilt.Themes is installed
+import Quilt.Themes.Soft                // the one theme the application uses
+
+Soft { id: soft }
+Component.onCompleted: Theme.spec = soft
+
+// The mode, at runtime:
 Theme.dark = false
 
 // Your brand's accent over whatever theme is applied, for as long as the
@@ -404,17 +410,17 @@ Common adjustments:
 | To get | Set |
 |---|---|
 | A light interface | `Theme.dark = false` |
-| Another theme | `Theme.spec = …`; `Theme.available` lists the installed ones for a menu |
+| Another theme | Import it and `Theme.spec = …`. A theme menu lists the themes the application imports; `Catalog.themes` (`import Quilt.Themes`) is all of `themes/`, for a picker that offers every one |
 | A 1 px outline on every control, for users who need more contrast | `Theme.overrides = ({ controlBorder: Theme.palette.textTertiary })` |
 | No motion at all | `Theme.reduceMotion = true` (every duration becomes 0; no spring) |
 | A larger interface | Run with `QT_SCALE_FACTOR=1.25`; or a theme of your own with larger `type` and `metrics` |
 | Dropdowns and menus that may leave the window (Qt 6.8+, where the platform supports it) | `Theme.popupType = Popup.Window` (that is, `1`) |
-| Your own colours, font or sizes | A `ThemeSpec` of your own ([theming.md](theming.md#a-theme-in-one-file)); without a `look` it keeps Quilt's |
+| Your own colours, font or sizes | A `ThemeSpec` of your own ([theming.md](theming.md#a-theme-in-one-file)), with a `look` of its own or one it borrows, such as `QuiltLook` (`import Quilt.Themes.Quilt`) |
 | Part of the window themed differently | `ThemeScope.dark`, `.overrides` or `.spec` on its item |
 | Seamless panels (hairlines instead of gaps) | On the `DockArea`: `style.gap: 1; style.radius: 0; ThemeScope.overrides: ({ canvas: Theme.palette.border })` |
 | Shift for fine and Ctrl for coarse | Swap `Theme.coarseFactor` and `Theme.fineFactor` (and the modifiers in `Theme.stepFactor` if you need other keys) |
 
-The full list is in the [API reference](#theme). [visual-design.md](visual-design.md) explains what each colour role is for and the contrast every pair meets; `tests/tst_chrome.qml` checks those contrasts for every installed theme, so a palette change that breaks them fails the tests.
+The full list is in the [API reference](#theme). [visual-design.md](visual-design.md) explains what each colour role is for and the contrast every pair meets; `tests/tst_chrome.qml` checks those contrasts for every theme in `themes/`, so a palette change that breaks them fails the tests.
 
 Your own items can use the same theme and pieces: read `ThemeScope.instance` once at your component's root (`readonly property ThemeInstance theme: ThemeScope.instance`), then `theme.palette.text` for a value, `theme.palette.textSecondary` for a label, `Part { kind: Part.Popup; theme: … }` behind anything that floats, and `Tip { text: …; shown: hover.hovered }` for a tooltip that exists only while it's wanted.
 
@@ -424,7 +430,7 @@ Your own items can use the same theme and pieces: read `ThemeScope.instance` onc
 - **Names.** Inside a `PropertyRow`, the row label becomes the control's accessible name, unless you gave it one. Elsewhere, set `Accessible.name` yourself. An `IconButton` is named by its `tip`, a `Knob` by its caption.
 - **Value and state.** Each control describes its value and state in words ("62%, modified", "45, driven, = width * 2") in `Accessible.description`.
 - **Colour is never alone.** Every state has a shape as well: the dot, the `ƒ`, the ring, the word "Mixed".
-- **Contrast.** Text and marks meet WCAG AA in Quilt's own theme, in both modes; every installed theme is checked against its targets by the tests.
+- **Contrast.** Text and marks meet WCAG AA in the Quilt theme, in both modes; every theme in `themes/` is checked against its targets by the tests.
 - **Translation.** Every built-in string goes through `qsTr`.
 
 ## 13. Living next to Qt Quick Controls
@@ -739,8 +745,7 @@ Method `toggleMaximized()`. `MenuBar` and `MenuBarItem` are Qt's, themed; use th
 
 | Member | Default | |
 |---|---|---|
-| `spec` | `Theme.quilt` | The current theme (a `ThemeSpec`). `Theme.quilt` is Quilt's own |
-| `available` *ro* | | Quilt's own, then the installed themes (`Quilt.Themes`) |
+| `spec` | `null` | The current theme (a `ThemeSpec`). With none, nothing is styled, and Quilt warns once at start-up |
 | `dark` | `true` | The mode to draw, where the theme has both |
 | `overrides` | `{}` | Palette roles to replace over any theme, by name |
 | `feel` | `null` | A second spec to take metrics and motion from |
@@ -754,7 +759,7 @@ Method `toggleMaximized()`. `MenuBar` and `MenuBarItem` are Qt's, themed; use th
 
 Functions: `alpha(color, a)`, `mix(a, b, t)`, `stepFactor(modifiers)`.
 
-What the instance's groups hold, with Quilt's own values:
+What the instance's groups hold, with the Quilt theme's values (its type, metrics and motion are also the defaults of a `ThemeSpec` that sets none; a palette has no defaults):
 
 | Group | Members |
 |---|---|

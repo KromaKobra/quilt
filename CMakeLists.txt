@@ -1,6 +1,5 @@
-# Builds Quilt's QML modules (and the themes, when the themes/ submodule is
-# present) as loadable plugins under build/quilt/qml, for the examples, the
-# tests and the benchmarks:
+# Builds Quilt's QML modules and its themes as loadable plugins under
+# build/quilt/qml, for the examples, the tests and the benchmarks:
 #
 #     cmake -S . -B build/quilt -G Ninja && cmake --build build/quilt
 #     qml -I build/quilt/qml examples/gallery.qml
@@ -19,6 +18,4 @@ set(QUILT_LIBRARY_TYPE SHARED)
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 
 add_subdirectory(Quilt)
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/themes/CMakeLists.txt)
-    add_subdirectory(themes)
-endif()
+add_subdirectory(themes)

@@ -3,6 +3,8 @@ import QtQuick
 import QtTest
 import Quilt
 import Quilt.Controls
+import Quilt.Themes.Quilt
+import Quilt.Themes.Soft
 
 // What it costs to build Quilt's interface: a 300-row inspector and a
 // docking area with six tab groups. Run with ../run-bench.sh, and compare
@@ -17,6 +19,12 @@ Item {
     height: 900
 
     property Item _built: null       // the inspector the switching benchmarks restyle
+
+    // The two themes compared: the Quilt theme (flat) and Soft (shadows,
+    // springs and gradients).
+    QuiltSpec { id: quilt }
+    Soft { id: soft }
+    Component.onCompleted: Theme.spec = quilt
 
     // A 300-row inspector: 100 number fields, 100 toggles, 50 dropdowns and
     // 50 colour fields, made with Repeaters.
@@ -99,14 +107,12 @@ Item {
         function initTestCase() {
             inspector.createObject(root).destroy();
             dock.createObject(root).destroy();
-            // Soft too, when installed: its look and font load once, here.
-            if (Theme.available.length > 1) {
-                Theme.spec = Theme.available[1];
-                inspector.createObject(root).destroy();
-                Theme.dark = !Theme.dark;
-                Theme.dark = !Theme.dark;
-                Theme.spec = Theme.quilt;
-            }
+            // Soft too: its look and font load once, here.
+            Theme.spec = soft;
+            inspector.createObject(root).destroy();
+            Theme.dark = !Theme.dark;
+            Theme.dark = !Theme.dark;
+            Theme.spec = quilt;
             wait(50);
         }
 
@@ -120,15 +126,13 @@ Item {
             item.destroy();
         }
 
-        // The same inspector under the bundled Soft theme (when it is
-        // installed): every part with shadows, a spring and gradients.
+        // The same inspector under Soft: every part with shadows, a spring
+        // and gradients.
         function benchmark_inspector_300_rows_soft() {
-            if (Theme.available.length < 2)
-                skip("Quilt.Themes isn't installed");
-            Theme.spec = Theme.available[1];
+            Theme.spec = soft;
             const item = inspector.createObject(root);
             item.destroy();
-            Theme.spec = Theme.quilt;
+            Theme.spec = quilt;
         }
 
         // Switching the mode under a built 300-row inspector: what every
@@ -140,19 +144,17 @@ Item {
             Theme.dark = !Theme.dark;
         }
 
-        // Switching the theme under it: Quilt's own and Soft, in turn.
+        // Switching the theme under it: the Quilt theme and Soft, in turn.
         function benchmark_switch_theme_300_rows() {
-            if (Theme.available.length < 2)
-                skip("Quilt.Themes isn't installed");
             if (!root._built)
                 root._built = inspector.createObject(root);
-            Theme.spec = Theme.spec === Theme.quilt ? Theme.available[1] : Theme.quilt;
+            Theme.spec = Theme.spec === quilt ? soft : quilt;
         }
 
         function cleanupTestCase() {
             if (root._built)
                 root._built.destroy();
-            Theme.spec = Theme.quilt;
+            Theme.spec = quilt;
             Theme.dark = true;
         }
     }

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import Quilt
+import Quilt.Themes.Quilt
 import "../Quilt/LayoutTree.js" as Tree
 
 // Integration tests: real DockAreas, panels and pop-out windows, rendered
@@ -21,6 +22,10 @@ Item {
     id: root
     width: 1200
     height: 800
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     Component {
         id: dockComponent

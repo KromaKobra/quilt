@@ -2,7 +2,7 @@
 
 How Quilt's look is made, and how to make your own. Docking and the controls behave the same under every theme; a theme decides everything about how they look: colours, type, sizes, motion, depth, and the shape of every part.
 
-For a hands-on start, see [try-themes-and-layouts.md](try-themes-and-layouts.md). For Quilt's own look and why it is the way it is, see [visual-design.md](visual-design.md).
+For a hands-on start, see [try-themes-and-layouts.md](try-themes-and-layouts.md). For the Quilt theme's look and why it is the way it is, see [visual-design.md](visual-design.md).
 
 - [The pieces](#the-pieces)
 - [A theme in one file](#a-theme-in-one-file)
@@ -14,9 +14,10 @@ For a hands-on start, see [try-themes-and-layouts.md](try-themes-and-layouts.md)
 - [Painters](#painters)
 - [Applying a theme: Theme and ThemeScope](#applying-a-theme-theme-and-themescope)
 - [Reading the theme in your own components](#reading-the-theme-in-your-own-components)
-- [Shipping themes: the themes/ submodule](#shipping-themes-the-themes-submodule)
+- [Shipping themes: themes/](#shipping-themes-themes)
 - [Performance](#performance)
 - [Soft, the reference theme](#soft-the-reference-theme)
+- [Bauhaus, a theme of painters](#bauhaus-a-theme-of-painters)
 
 ## The pieces
 
@@ -34,7 +35,7 @@ Box            the drawing primitive: a rounded box in a Material, with soft
                shadows outside and inside, all on the GPU in one batched pass
 ```
 
-Everything in the chain lives in `Quilt.Style`. `Box`, `Part`, `Theme`, `ThemeScope` and the types a theme is written in are C++ (`Quilt/Style/native/`); Quilt's own theme is QML (`QuiltSpec.qml`, `QuiltLook.qml`).
+Everything in the chain lives in `Quilt.Style`. `Box`, `Part`, `Theme`, `ThemeScope` and the types a theme is written in are C++ (`Quilt/Style/native/`). `Quilt.Style` holds no theme: every theme, the Quilt theme included, is data in a module of its own in `themes/` (or a `ThemeSpec` in an application), and an application loads only the one it uses. With no theme set, nothing is styled, and Quilt warns once at start-up.
 
 The vocabulary:
 
@@ -95,10 +96,9 @@ ThemeSpec {
 }
 ```
 
-Apply it with `Theme.spec = clay`. Three shortcuts make small themes small:
+Apply it with `Theme.spec = clay`. A spec draws only through its `look`: one without a look gives its colours and sizes but styles no part (Quilt warns). Two shortcuts make small themes small:
 
-- **Leave out `look`** and the spec is drawn with Quilt's own (`QuiltLook.qml`) in its colours. A theme that only wants other colours is two `Colors`.
-- **Build on Quilt's look**: `look: Component { QuiltLook { field: PartStyle { … } } }` replaces only the parts you name.
+- **Borrow a look.** A theme that only wants other colours is two `Colors` and another theme's look, such as the Quilt theme's: `import Quilt.Themes.Quilt`, then `look: Component { QuiltLook { } }`. `QuiltLook { field: PartStyle { … } }` replaces only the parts you name.
 - **Leave out a mode** and the theme has only the other: Theme draws it whatever `Theme.dark` asks for (`ThemeSpec.modes` reports `DarkOnly` or `LightOnly`).
 
 ## Colours: one palette per mode
@@ -116,7 +116,7 @@ Apply it with `Theme.spec = clay`. Three shortcuts make small themes small:
 
 A Look that wants roles of its own can subclass `Colors` in its module and read them from `look.tokens` (the spec's palette object); `look.palette` holds the shared roles with overrides applied.
 
-`contrastTargets` on the spec lowers a contrast check on purpose, by role: `contrastTargets: ({ accent: 2.4 })`. `tests/tst_chrome.qml` checks every installed theme, in each mode, against Quilt's targets (text 7:1, secondary text 4.5:1, marks and tertiary text 3:1, ink on the accent 4.5:1) or the theme's own.
+`contrastTargets` on the spec lowers a contrast check on purpose, by role: `contrastTargets: ({ accent: 2.4 })`. `tests/tst_chrome.qml` checks every theme in `themes/`, in each mode, against Quilt's targets (text 7:1, secondary text 4.5:1, marks and tertiary text 3:1, ink on the accent 4.5:1) or the theme's own.
 
 ## Type, metrics, motion
 
@@ -128,7 +128,7 @@ Three groups, set with grouped syntax (`type { … }`, `metrics { … }`, `motio
 
 **`motion`** (Motion): `durationFast`, `duration`, `durationLayout`, `easing`; the **press spring** `springFrequency` (Hz; 0 jumps) and `springDamping` (1 settles without overshoot; below 1 bounces); and the behaviours `pressTravel`, `hoverReveal`, `hoverFadeIn`, `caretStyle` (`ThemeSpec.Line`, `Bar`, `Block`, `Underline`), `knobDrag` (`ThemeSpec.Vertical`, `Either`, `Rotary`), `drawIn`. With `Theme.reduceMotion` on, every duration reads 0 and the spring is off.
 
-`Theme.feel` borrows metrics and motion from another spec while the colours and look stay: `Theme.feel = Theme.quilt` shows a theme with Quilt's sizes and timing, to tell whether a reaction comes from how it looks or how it moves.
+`Theme.feel` borrows metrics and motion from another spec while the colours and look stay: `Theme.feel = quilt` (a `QuiltSpec`) shows a theme with the Quilt theme's sizes and timing, to tell whether a reaction comes from how it looks or how it moves.
 
 What a theme can't change is how the controls work: dragging, typing, stepping, Esc to cancel, Shift ×10 and Ctrl ×0.1 (`Theme.dragThreshold`, `coarseFactor`, `fineFactor`) are the same under every look.
 
@@ -270,19 +270,20 @@ The painter's parent is the `Part`: read its states (`hovered`, `pressed`, `chec
 - **The part keeps its size**, and the painter takes no input (it is created disabled).
 - **Stay close**: no further than `metrics.paintOverflow` outside the part.
 - **Move only with the theme**: animate with `motion` durations, which reduced motion sets to 0.
-- **Prefer data.** A painter is a QML object per part; a material, `inset` or `edge` costs nothing extra. Quilt's own look has no painters.
+- **Prefer data.** A painter is a QML object per part; a material, `inset` or `edge` costs nothing extra. The Quilt theme's look has no painters.
 
 ## Applying a theme: Theme and ThemeScope
 
 `Theme` is the application's theme and the preferences that hold under any:
 
 ```qml
-Theme.spec = soft                               // the theme (default: Theme.quilt, Quilt's own)
+Theme.spec = soft                               // the theme (default: none, so nothing is styled)
 Theme.dark = false                              // the mode, where the theme has both
 Theme.overrides = ({ accent: "#ff8a3d" })       // palette roles of your own, over any theme
 Theme.reduceMotion = true                       // every duration 0, no spring
-Theme.available                                 // Quilt's own, then the installed themes (for a menu)
 ```
+
+Set the theme as early as you can: `Component.onCompleted` of the main window, or before the main QML file is loaded. Controls made before it is set are styled once more when it is.
 
 `Theme.instance` is the result, and `Theme.palette`, `Theme.type`, `Theme.metrics`, `Theme.motion` and `Theme.look` are its parts, for code outside any scope.
 
@@ -312,30 +313,44 @@ T.Control {
 
 Do the same in a component of your own: one `ThemeScope.instance` per component, then `control.theme.palette.…`, `.type.…`, `.metrics.…`, `.motion.…`. A `Part` or `Icon` with no `theme` set finds its own (a `Part` from its ThemeScope; an `Icon` uses the application's), so passing it is about speed and about following scopes, not correctness.
 
-## Shipping themes: the themes/ submodule
+## Shipping themes: themes/
 
-A theme of your own can be a `ThemeSpec` anywhere in your application. Themes shipped for others are QML modules; Quilt's bundled ones live in `themes/`, kept as a repository of their own (a git submodule of Quilt's) so they can be released on their own:
+A theme of your own can be a `ThemeSpec` anywhere in your application. Themes shipped for others are QML modules, one per theme, so an application takes only the one it uses. Quilt's live in `themes/`, and none is a default:
 
 ```
 themes/
-├── CMakeLists.txt      the modules below; Quilt::Themes links them all
-├── Catalog.qml         Quilt.Themes: `themes`, the list Theme.available reads
-└── Soft/               Quilt.Themes.Soft
-    ├── CMakeLists.txt
-    ├── Soft.qml        the ThemeSpec: palettes, type, metrics, motion
-    ├── SoftLook.qml    the Look: materials and part styles
-    └── fonts/          Nunito (SIL Open Font License)
+├── CMakeLists.txt      one target per theme (Quilt::Themes::<Name>), and Quilt::Themes: all of them
+├── Catalog.qml         Quilt.Themes: `Catalog.themes`, every theme, for pickers that offer them all
+├── Quilt/              Quilt.Themes.Quilt
+│   ├── CMakeLists.txt
+│   ├── QuiltSpec.qml   the ThemeSpec: palettes
+│   └── QuiltLook.qml   the Look: part styles
+├── Soft/               Quilt.Themes.Soft
+│   ├── CMakeLists.txt
+│   ├── Soft.qml        the ThemeSpec: palettes, type, metrics, motion
+│   ├── SoftLook.qml    the Look: materials and part styles
+│   └── fonts/          Nunito (SIL Open Font License)
+└── Bauhaus/            Quilt.Themes.Bauhaus: the same layout; Jost (SIL Open Font License)
 ```
 
-To add a theme: a folder with a spec and its look, a `qt_add_qml_module` for `Quilt.Themes.<Name>` in its `CMakeLists.txt` (copy Soft's), its `add_subdirectory` and dependency in `themes/CMakeLists.txt`, and an entry in `Catalog.qml`. Every installed theme then appears in `Theme.available`, in the examples' View › Theme menu, and in the contrast test.
+To add a theme: a folder with a spec and its look, a `qt_add_qml_module` for `Quilt.Themes.<Name>` in its `CMakeLists.txt` (copy Soft's), its `add_subdirectory` and `Quilt::Themes::<Name>` target in `themes/CMakeLists.txt`, and an entry and dependency for the catalog. It then appears in the examples' View › Theme menu and in the contrast test.
 
-The top-level `CMakeLists.txt` builds `themes/` when it is present. An application adds it after Quilt:
+An application adds `themes/` after Quilt and links the one theme it uses; no other theme, and none of their fonts, ends up in it. Name the build directory `Quilt/Themes` so Qt's QML tooling finds the modules where their names say:
 
 ```cmake
-add_subdirectory(path/to/Quilt)
-add_subdirectory(path/to/Quilt/themes)
-target_link_libraries(myapp PRIVATE Quilt::Quilt Quilt::Themes)
+add_subdirectory(path/to/Quilt Quilt)
+add_subdirectory(path/to/Quilt/themes Quilt/Themes)
+target_link_libraries(myapp PRIVATE Quilt::Quilt Quilt::Themes::Soft)
 ```
+
+```qml
+import Quilt.Themes.Soft
+
+Soft { id: soft }
+Component.onCompleted: Theme.spec = soft
+```
+
+`Quilt::Themes` and `import Quilt.Themes` bring every theme along, for a picker that offers them all (Quilt's examples, tests and benchmarks). An application that offers a few lists the ones it imports.
 
 ## Performance
 
@@ -360,3 +375,21 @@ target_link_libraries(myapp PRIVATE Quilt::Quilt Quilt::Themes)
 | Titles and tabs | Uppercase with wide tracking; the current tab a small raised pill |
 
 Read `themes/Soft/SoftLook.qml` as a worked example: five materials (card, raised, well, knob, glow) and three base styles do nearly everything.
+
+## Bauhaus, a theme of painters
+
+`themes/Bauhaus` is Soft's opposite: no shadows, no corners, no materials. Cream paper and four inks (red, yellow, blue, black), and every part a circle, a half-circle, a square or a triangle on an 8 px grid. Flat blocks (`fill`, radius 0 or 999) draw most of it; five small painters draw the shapes a box can't.
+
+| Part | Bauhaus |
+|---|---|
+| Panels, buttons, tabs | Square blocks; buttons and the current tab black, red when pressed, on or current in the active panel |
+| Checkbox | A square outline; ticked, a red disc grows in it (mixed: half a disc) |
+| Switch | A cream disc holding a black half-disc that turns two quarter turns to face the way the thumb went |
+| Slider | A diamond that turns a quarter when grabbed |
+| Knob | A black disc, a yellow face with a red triangle at the top |
+| Busy | Four quarter-discs, turning a quarter at a time |
+
+Two habits worth copying from `themes/Bauhaus/BauhausLook.qml`:
+
+- **Text that ignores the ink.** Most controls draw their text in `palette.text` whatever is behind it; only buttons and tabs take the part's `ink`. So a part behind palette text (a hovered menu row, a selected segment, a field's level) is filled with a colour that text reads on in both modes (`mark`: yellow in light, blue in dark), never with black.
+- **Assembling on entry.** Each painter starts with `entered: !host.theme.motion.drawIn` and sets it true when completed; its shape's `scale` and `rotation` follow `entered` and the part's state through `Behavior`s on the theme's durations. Under reduced motion `drawIn` is off and the durations are 0, so the shapes appear in place and turns jump.

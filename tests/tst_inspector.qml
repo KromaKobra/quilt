@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // The property grid: PropertyRow, Section and Inspector, built by hand and
 // generated from parameter objects.
@@ -19,6 +20,10 @@ Item {
     id: root
     width: 360
     height: 500
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property real width_: 10
     property bool flag: false

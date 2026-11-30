@@ -1,6 +1,6 @@
 # Visual design
 
-This is how Quilt's panels and controls look, and why. It began as a plan; everything in it is now implemented, and the colour values below are Quilt's own look, in `Quilt/Style/QuiltSpec.qml`, drawn by the part styles in `Quilt/Style/QuiltLook.qml`. Other themes change the values and the parts (Soft, in `themes/`, adds depth: see [theming.md](theming.md)) but keep the roles described here. It covers what was wrong with the old look, the direction taken, the tokens that define it, and how to check it.
+This is how Quilt's panels and controls look, and why. It began as a plan; everything in it is now implemented, and the colour values below are the Quilt theme's, in `themes/Quilt/QuiltSpec.qml`, drawn by the part styles in `themes/Quilt/QuiltLook.qml`. The other themes in `themes/` change the values and the parts (Soft adds depth: see [theming.md](theming.md)) but keep the roles described here. It covers what was wrong with the old look, the direction taken, the tokens that define it, and how to check it.
 
 For what the controls *do*, see [controls.md](controls.md). For what is in the project, see [scope.md](scope.md).
 

@@ -152,7 +152,7 @@ row                              ┌────────┬─────�
 
 **Theme** — The application's theme and the preferences that hold under any (`Theme.spec`, `Theme.dark`, `Theme.overrides`, `Theme.reduceMotion`). `Theme.instance` is the result. C++, in `Quilt/Style/native/quilttheme.h`; [theming](theming.md)
 
-**Theme spec** — A whole theme as data (`ThemeSpec`): a palette per mode, type, metrics, motion, and its look. `Theme.quilt` is Quilt's own (`Quilt/Style/QuiltSpec.qml`); `Theme.available` lists the installed ones.
+**Theme spec** — A whole theme as data (`ThemeSpec`): a palette per mode, type, metrics, motion, and its look. Quilt has none built in: its themes are modules in `themes/` (`QuiltSpec`, `Soft`, `Bauhaus`), and an application imports the one it uses; `Catalog.themes` (`Quilt.Themes`) lists them all.
 
 **Theme instance** — A spec made concrete for one mode and one set of overrides (`ThemeInstance`): what controls read (`theme.palette.text`, `theme.metrics.controlHeight`). Cached and shared; a new mode or theme is a new instance.
 
@@ -184,7 +184,7 @@ row                              ┌────────┬─────�
 
 **Fill** / **ink** — A part's resolved colours for its face and for what is drawn on it (text, glyphs). Controls and painters draw with them so app overrides still apply.
 
-**Focus ring** — What marks the control that has keyboard focus (or an invalid field): a `Part.FocusRing` around it, made only when first needed. Quilt's own is an outline; Soft's is a glow.
+**Focus ring** — What marks the control that has keyboard focus (or an invalid field): a `Part.FocusRing` around it, made only when first needed. The Quilt theme's is an outline; Soft's is a glow.
 
 **Glyph** / **icon** — Quilt's small line drawings (close, chevron, link…), drawn from SVG path data on a 12-unit grid. `Quilt/Style/Icon.qml`, `Icons.js`
 

@@ -4,9 +4,9 @@
 #include <QJsonDocument>
 #include <QQmlContext>
 #include <QQmlEngine>
-#include <QQmlListReference>
 #include <QQuickItem>
 #include <QSet>
+#include <QTimer>
 
 // --- ThemeSpec ---------------------------------------------------------------
 
@@ -90,13 +90,16 @@ void QuiltThemeSpec::loadFonts()
 // --- ThemeInstance -----------------------------------------------------------
 
 QuiltThemeInstance::QuiltThemeInstance(QuiltThemeSpec *spec, QuiltThemeSpec *feel, bool dark,
-                                       const QVariantMap &overrides, QQmlComponent *fallbackLook,
-                                       QObject *parent)
-    : QObject(parent), m_spec(spec), m_dark(spec->effectiveDark(dark)), m_overrides(overrides)
+                                       const QVariantMap &overrides, QObject *parent)
+    : QObject(parent), m_spec(spec), m_specId(spec), m_feelId(feel),
+      m_dark(spec ? spec->effectiveDark(dark) : dark), m_overrides(overrides)
 {
-    QuiltPalette *source = spec->palette(dark);
+    // No spec: no theme at all. Every value is a default and nothing is styled.
+    const QString name = spec ? spec->property("name").toString() : QString();
+    QuiltPalette *source = spec ? spec->palette(dark) : nullptr;
     if (!source) {
-        qWarning("Quilt: theme \"%s\" has no palette", qPrintable(spec->property("name").toString()));
+        if (spec)
+            qWarning("Quilt: theme \"%s\" has no palette", qPrintable(name));
         source = new QuiltPalette(this);
     }
     m_tokens = source;
@@ -116,14 +119,17 @@ QuiltThemeInstance::QuiltThemeInstance(QuiltThemeSpec *spec, QuiltThemeSpec *fee
         connect(source, &QuiltPalette::changed, own, apply);
         m_palette = own;
     }
-    m_type = spec->type();
-    m_metrics = (feel ? feel : spec)->metrics();
-    m_motion = (feel ? feel : spec)->motion();
+    QuiltThemeSpec *sizes = feel ? feel : spec;
+    m_type = spec ? spec->type() : new QuiltTypography(this);
+    m_metrics = sizes ? sizes->metrics() : new QuiltMetrics(this);
+    m_motion = sizes ? sizes->motion() : new QuiltMotion(this);
 
-    QQmlComponent *component = spec->look() ? spec->look() : fallbackLook;
+    QQmlComponent *component = spec ? spec->look() : nullptr;
+    if (spec && !component)
+        qWarning("Quilt: theme \"%s\" has no look, so nothing is drawn", qPrintable(name));
     if (component) {
         if (component->isError())
-            qWarning().noquote() << "Quilt: a theme's look failed to load:" << component->errorString();
+            qWarning("Quilt: the look of theme \"%s\" failed to load: %s", qPrintable(name), qPrintable(component->errorString()));
         QVariantMap props {
             { QStringLiteral("palette"), QVariant::fromValue(m_palette.data()) },
             { QStringLiteral("tokens"), QVariant::fromValue(m_tokens.data()) },
@@ -135,10 +141,10 @@ QuiltThemeInstance::QuiltThemeInstance(QuiltThemeSpec *spec, QuiltThemeSpec *fee
         m_look = qobject_cast<QuiltLook *>(object);
         if (!m_look) {
             if (object) {
-                qWarning("Quilt: a theme's look must be a Look");
+                qWarning("Quilt: the look of theme \"%s\" must be a Look", qPrintable(name));
                 delete object;
             } else {
-                qWarning().noquote() << "Quilt: a theme's look failed to load:" << component->errorString();
+                qWarning("Quilt: the look of theme \"%s\" failed to load: %s", qPrintable(name), qPrintable(component->errorString()));
             }
         }
     }
@@ -158,21 +164,9 @@ QColor QuiltThemeInstance::mix(const QColor &a, const QColor &b, qreal t) const
 
 QuiltTheme *QuiltTheme::s_current = nullptr;
 
-QuiltTheme::QuiltTheme(QQmlEngine *engine, QObject *parent) : QObject(parent), m_engine(engine)
+QuiltTheme::QuiltTheme(QQmlEngine *, QObject *parent) : QObject(parent)
 {
     s_current = this;
-    m_quiltLook = new QQmlComponent(engine, this);
-    m_quiltLook->loadFromModule(QStringLiteral("Quilt.Style"), QStringLiteral("QuiltLook"));
-    QQmlComponent spec(engine);
-    spec.loadFromModule(QStringLiteral("Quilt.Style"), QStringLiteral("QuiltSpec"));
-    m_quilt = qobject_cast<QuiltThemeSpec *>(spec.create());
-    if (!m_quilt) {
-        qWarning().noquote() << "Quilt: Quilt's own theme failed to load:" << spec.errorString();
-        m_quilt = new QuiltThemeSpec;
-    }
-    m_quilt->setParent(this);
-    QQmlEngine::setObjectOwnership(m_quilt, QQmlEngine::CppOwnership);
-    connect(m_quilt, &QuiltThemeSpec::lookChanged, this, &QuiltTheme::invalidate);
 }
 
 QuiltTheme::~QuiltTheme()
@@ -186,34 +180,8 @@ QuiltTheme *QuiltTheme::create(QQmlEngine *engine, QJSEngine *)
     return new QuiltTheme(engine);
 }
 
-QList<QuiltThemeSpec *> QuiltTheme::available()
-{
-    if (!m_available.isEmpty())
-        return m_available;
-    m_available << m_quilt;
-    // The bundled themes are optional: no module, no error.
-    QQmlComponent catalog(m_engine);
-    catalog.loadFromModule(QStringLiteral("Quilt.Themes"), QStringLiteral("Catalog"));
-    if (catalog.isReady()) {
-        if (QObject *object = catalog.create()) {
-            object->setParent(this);
-            QQmlEngine::setObjectOwnership(object, QQmlEngine::CppOwnership);
-            const QQmlListReference themes(object, "themes");
-            for (qsizetype i = 0; i < themes.count(); ++i) {
-                if (auto *spec = qobject_cast<QuiltThemeSpec *>(themes.at(i)))
-                    m_available << spec;
-            }
-        } else {
-            qWarning().noquote() << "Quilt: the theme catalog failed to load:" << catalog.errorString();
-        }
-    }
-    return m_available;
-}
-
 void QuiltTheme::setSpec(QuiltThemeSpec *spec)
 {
-    if (spec == m_quilt)
-        spec = nullptr;
     if (m_spec == spec)
         return;
     if (m_spec)
@@ -221,9 +189,9 @@ void QuiltTheme::setSpec(QuiltThemeSpec *spec)
     m_spec = spec;
     if (spec) {
         connect(spec, &QuiltThemeSpec::lookChanged, this, &QuiltTheme::invalidate);
-        connect(spec, &QObject::destroyed, this, [this] {
+        connect(spec, &QObject::destroyed, this, [this, spec] {
             emit specChanged();
-            invalidate();
+            drop(spec);
         });
     }
     emit specChanged();
@@ -280,16 +248,21 @@ QuiltThemeInstance *QuiltTheme::instance()
 
 QuiltThemeInstance *QuiltTheme::resolve(QuiltThemeSpec *spec, bool dark, const QVariantMap &overrides)
 {
-    if (!spec)
-        spec = m_quilt;
-    const bool effective = spec->effectiveDark(dark);
+    if (!spec && !m_unthemedChecked) {
+        // An application usually sets its theme once its window is complete,
+        // after the controls first asked for one: look again once start-up
+        // is over.
+        m_unthemedChecked = true;
+        QTimer::singleShot(0, this, &QuiltTheme::checkThemed);
+    }
+    const bool effective = spec ? spec->effectiveDark(dark) : dark;
     QString key = QString::number(quintptr(spec), 16) + QLatin1Char(effective ? 'd' : 'l')
                 + QString::number(quintptr(m_feel.data()), 16);
     if (!overrides.isEmpty())
         key += QString::fromUtf8(QJsonDocument::fromVariant(overrides).toJson(QJsonDocument::Compact));
     if (QuiltThemeInstance *cached = m_cache.value(key))
         return cached;
-    auto *instance = new QuiltThemeInstance(spec, m_feel, effective, overrides, m_quiltLook, this);
+    auto *instance = new QuiltThemeInstance(spec, m_feel, effective, overrides, this);
     QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
     m_cache.insert(key, instance);
     return instance;
@@ -303,6 +276,35 @@ void QuiltTheme::updateInstance()
         emit instanceChanged();
     }
     QuiltThemeScope::refreshRoots();
+}
+
+void QuiltTheme::checkThemed()
+{
+    if (!m_spec && QuiltThemeScope::anyUnthemedRoot())
+        qWarning("Quilt: no theme is set, so nothing is styled. Link and import a theme module "
+                 "(Quilt.Themes.Soft, say) or write a ThemeSpec, and set Theme.spec to it.");
+}
+
+void QuiltTheme::drop(const QObject *spec)
+{
+    // Only the instances made from it: the others (a ThemeScope's theme, say)
+    // are still good, and rebuilding them now could be in a QML context that
+    // is going away with it, as when the application quits.
+    QList<QuiltThemeInstance *> old;
+    for (auto it = m_cache.begin(); it != m_cache.end();) {
+        if ((*it)->builtFrom(spec)) {
+            old << *it;
+            it = m_cache.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (old.contains(m_instance))
+        m_instance = nullptr;
+    updateInstance();
+    emit invalidated();
+    for (QuiltThemeInstance *i : std::as_const(old))
+        i->deleteLater();
 }
 
 void QuiltTheme::invalidate()
@@ -443,6 +445,15 @@ void QuiltThemeScope::refreshRoots()
     const QList<QuiltThemeScope *> list = roots().values();
     for (QuiltThemeScope *scope : list)
         scope->refresh();
+}
+
+bool QuiltThemeScope::anyUnthemedRoot()
+{
+    for (QuiltThemeScope *scope : std::as_const(roots())) {
+        if (scope->m_instance && !scope->m_instance->spec())
+            return true;
+    }
+    return false;
 }
 
 void QuiltThemeScope::refresh()

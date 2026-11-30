@@ -2,11 +2,12 @@ import QtQuick
 import QtTest
 import QtQuick.Templates as T
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // The theme engine: Theme follows a ThemeSpec (switching, overrides, the
-// mode a one-mode theme draws, borrowing another theme's feel), instances
-// are shared, ThemeScope themes part of the tree, and a PartStyle lays its
-// states over each other in a fixed order.
+// mode a one-mode theme draws, borrowing another theme's feel), with no
+// theme nothing is styled, instances are shared, ThemeScope themes part of
+// the tree, and a PartStyle lays its states over each other in a fixed order.
 //
 // HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
 //   - The root item is the test's window content.
@@ -18,7 +19,12 @@ Item {
     width: 300
     height: 200
 
-    // A two-mode theme with its own sizes and motion, drawn with Quilt's look.
+    // The theme the tests start from, and return to.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
+
+    // A two-mode theme with its own sizes and motion, drawn with the Quilt
+    // theme's look.
     ThemeSpec {
         id: paper
         name: "Paper"
@@ -26,17 +32,20 @@ Item {
         dark: Colors { dark: true; surface: "#2a2622"; canvas: "#201c18"; text: "#efe9dd"; accent: "#ff7a45" }
         metrics { radius: 0; controlHeight: 30 }
         motion { duration: 300; hoverReveal: false }
+        look: Component { QuiltLook { } }
     }
-    // One mode each.
+    // One mode each, with a look that styles nothing.
     ThemeSpec {
         id: night
         name: "Night"
         dark: Colors { dark: true; surface: "#000000"; text: "#ffffff" }
+        look: Component { Look { } }
     }
     ThemeSpec {
         id: day
         name: "Day"
         light: Colors { surface: "#ffffff"; text: "#000000" }
+        look: Component { Look { } }
     }
     // A theme with a look of its own, to test part styles.
     ThemeSpec {
@@ -85,7 +94,7 @@ Item {
         function cleanup() {
             brand.when = false;
             Theme.feel = null;
-            Theme.spec = Theme.quilt;
+            Theme.spec = quilt;
             Theme.reduceMotion = false;
             Theme.dark = true;
             Theme.overrides = ({});
@@ -100,19 +109,29 @@ Item {
             Theme.dark = false;
             compare(Theme.palette.accent, Qt.color("#c2410c"));
             compare(Theme.palette.canvas, Qt.color("#f4efe6"));
-            Theme.spec = Theme.quilt;
+            Theme.spec = quilt;
             compare(Theme.instance.dark, false);            // the chosen mode carries over
             Theme.dark = true;
             compare(String(Theme.palette.accent), accent);
             compare(Theme.metrics.radius, 8);
         }
 
-        function test_a_spec_without_a_look_draws_with_quilts() {
+        function test_a_spec_draws_with_its_look() {
             Theme.spec = paper;
             const b = createTemporaryObject(part, root, { kind: Part.Panel });
             compare(b.style, Theme.look.panel);
             verify(b.style !== null);
-            compare(b.fill, paper.dark.surface);            // Quilt's panel, in Paper's colours
+            compare(b.fill, paper.dark.surface);            // QuiltLook's panel, in Paper's colours
+        }
+
+        function test_a_spec_without_a_look_draws_nothing() {
+            const s = createTemporaryQmlObject('import Quilt.Style; ThemeSpec { name: "Bare"; dark: Colors { dark: true; surface: "#123456" } }', root);
+            ignoreWarning('Quilt: theme "Bare" has no look, so nothing is drawn');
+            Theme.spec = s;
+            compare(Theme.palette.surface, Qt.color("#123456"));    // its colours, but…
+            const b = createTemporaryObject(part, root, { kind: Part.Panel });
+            compare(b.style, null);                                 // …no part styles
+            compare(b.fill, Qt.color("transparent"));
         }
 
         function test_instances_are_shared() {
@@ -121,7 +140,7 @@ Item {
             verify(Theme.instance !== a);
             Theme.dark = true;
             compare(Theme.instance, a);                     // cached, not rebuilt
-            compare(inner.theme.palette, Theme.quilt.light);    // no overrides: the spec's own palette
+            compare(inner.theme.palette, quilt.light);      // no overrides: the spec's own palette
         }
 
         function test_overrides_survive_a_switch_and_yield() {
@@ -159,9 +178,9 @@ Item {
             compare(Theme.instance.dark, false);
             Theme.dark = true;
             compare(Theme.instance.dark, false);
-            Theme.spec = Theme.quilt;
+            Theme.spec = quilt;
             compare(Theme.instance.dark, true);             // the preference returns
-            compare(Theme.quilt.modes, ThemeSpec.Both);
+            compare(quilt.modes, ThemeSpec.Both);
         }
 
         function test_reduce_motion_zeroes_durations_and_the_spring() {
@@ -180,9 +199,9 @@ Item {
 
         function test_feel_takes_metrics_and_motion_only() {
             Theme.spec = paper;
-            Theme.feel = Theme.quilt;
+            Theme.feel = quilt;
             compare(Theme.palette.accent, Qt.color("#ff7a45"));     // the look is Paper's
-            compare(Theme.metrics.controlHeight, 24);               // the feel is Quilt's
+            compare(Theme.metrics.controlHeight, 24);               // the feel is the Quilt theme's
             compare(Theme.motion.duration, 120);
             compare(Theme.motion.hoverReveal, true);
             Theme.feel = null;
@@ -190,16 +209,34 @@ Item {
             compare(Theme.motion.hoverReveal, false);
         }
 
-        function test_a_destroyed_spec_leaves_quilts_own() {
-            const s = createTemporaryQmlObject('import Quilt.Style; ThemeSpec { light: Colors { accent: "#123456" } metrics.controlHeight: 40 }', root);
+        // There is no theme to fall back to: with none, nothing is styled.
+        function test_a_destroyed_spec_leaves_no_theme() {
+            const s = createTemporaryQmlObject('import QtQml; import Quilt.Style; ThemeSpec { light: Colors { accent: "#123456" } metrics.controlHeight: 40; look: Component { Look { } } }', root);
             Theme.spec = s;
             compare(Theme.palette.accent, Qt.color("#123456"));
             compare(Theme.metrics.controlHeight, 40);
             Theme.feel = s;
             s.destroy();
-            tryCompare(Theme, "spec", Theme.quilt);
-            compare(Theme.palette.accent, Theme.quilt.dark.accent);
-            compare(Theme.metrics.controlHeight, 24);
+            tryCompare(Theme, "spec", null);
+            compare(Theme.instance.spec, null);
+            verify(!Theme.palette.accent.valid);                    // no colours
+            compare(Theme.metrics.controlHeight, 24);               // the default sizes
+            const b = createTemporaryObject(part, root, { kind: Part.Panel });
+            compare(b.style, null);                                 // no part styles
+        }
+
+        // Only what was made from it goes: a scope's theme is kept, not
+        // rebuilt (rebuilding it as the application quits would fail).
+        function test_a_destroyed_spec_drops_only_its_own_instances() {
+            const s = createTemporaryQmlObject('import QtQml; import Quilt.Style; ThemeSpec { light: Colors { } look: Component { Look { } } }', root);
+            Theme.spec = s;
+            scoped.ThemeScope.spec = paper;
+            const kept = inner.theme;
+            compare(kept.spec, paper);
+            s.destroy();
+            tryCompare(Theme, "spec", null);
+            compare(inner.theme, kept);
+            scoped.ThemeScope.spec = null;
         }
 
         function test_grammar_is_never_themed() {
@@ -214,7 +251,7 @@ Item {
         function test_a_scope_themes_its_subtree() {
             compare(Theme.instance.dark, true);
             compare(inner.theme.dark, false);
-            compare(inner.theme.palette.surface, Theme.quilt.light.surface);
+            compare(inner.theme.palette.surface, quilt.light.surface);
             compare(popup.theme.dark, false);               // popups inside follow it
             Theme.spec = paper;
             compare(inner.theme.spec, paper);               // what it doesn't set, it inherits
@@ -226,9 +263,9 @@ Item {
             scoped.ThemeScope.overrides = ({ surface: "#111111" });
             compare(inner.theme.palette.accent, Qt.color("#00aa55"));
             compare(inner.theme.palette.surface, Qt.color("#111111"));
-            compare(Theme.palette.surface, Theme.quilt.dark.surface);
+            compare(Theme.palette.surface, quilt.dark.surface);
             scoped.ThemeScope.overrides = ({});
-            compare(inner.theme.palette.surface, Theme.quilt.light.surface);
+            compare(inner.theme.palette.surface, quilt.light.surface);
         }
 
         // ---- PartStyle and Part

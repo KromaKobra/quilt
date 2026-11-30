@@ -15,6 +15,9 @@ import Quilt
 // `import Quilt.Controls` gives the controls, the property grid and a
 // themed ApplicationWindow (and brings Quilt.Style's Theme along).
 import Quilt.Controls
+// Quilt has no theme of its own: import the one the app uses (any module in
+// themes/, or a ThemeSpec of your own) and set it as Theme.spec below.
+import Quilt.Themes.Quilt
 
 // The window. Everything inside it is its content.
 ApplicationWindow {
@@ -26,6 +29,10 @@ ApplicationWindow {
     minimumHeight: dock.minimumHeight
     visible: true
     title: "Quilt — minimal"
+
+    // The theme: made here, applied once the window is complete.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     // The application's data. Quilt never keeps a copy of it.
     // A QtObject is a plain object with properties: a stand-in for a real app's

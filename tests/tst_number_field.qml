@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // NumberField: the interaction grammar from docs/controls.md, exercised
 // with simulated mouse, wheel and keys.
@@ -20,6 +21,10 @@ Item {
     id: root
     width: 420
     height: 400
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property real m: 10                     // the application's value
     property var log: []                    // what the transaction signals reported

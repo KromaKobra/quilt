@@ -31,8 +31,8 @@ class QJSEngine;
 //         look: Component { SoftLook { } }
 //     }
 //
-// A spec without a look is drawn with Quilt's own (QuiltLook.qml) in its
-// colours. Apply one with `Theme.spec = mySpec`.
+// A spec without a look draws nothing: every part is unstyled. Apply one
+// with `Theme.spec = mySpec`.
 class QuiltThemeSpec : public QObject, public QQmlParserStatus
 {
     Q_OBJECT
@@ -130,7 +130,7 @@ class QuiltThemeInstance : public QObject
 
 public:
     QuiltThemeInstance(QuiltThemeSpec *spec, QuiltThemeSpec *feel, bool dark, const QVariantMap &overrides,
-                       QQmlComponent *fallbackLook, QObject *parent);
+                       QObject *parent);
 
     QuiltThemeSpec *spec() const { return m_spec; }
     bool dark() const { return m_dark; }
@@ -141,12 +141,15 @@ public:
     QuiltMetrics *metrics() const { return m_metrics; }
     QuiltMotion *motion() const { return m_motion; }
     QuiltLook *look() const { return m_look; }
+    // Whether it was made from this spec, as the theme or as its feel.
+    bool builtFrom(const QObject *spec) const { return spec && (m_specId == spec || m_feelId == spec); }
 
     Q_INVOKABLE QColor alpha(const QColor &c, qreal a) const { return QuiltPalette::alpha(c, a); }
     Q_INVOKABLE QColor mix(const QColor &a, const QColor &b, qreal t) const;
 
 private:
     QPointer<QuiltThemeSpec> m_spec;
+    const QObject *m_specId, *m_feelId;    // identities only, never followed: the specs may be gone
     bool m_dark;
     QVariantMap m_overrides;
     QPointer<QuiltPalette> m_palette, m_tokens;
@@ -158,23 +161,21 @@ private:
 
 // Theme: the application's theme, and the preferences that hold under any.
 //
-//     Theme.spec = soft            // the theme (default: Quilt's own, Theme.quilt)
+//     Theme.spec = soft            // the theme (default: none, so nothing is styled)
 //     Theme.dark = false           // the mode, where the theme has both
 //     Theme.overrides = ({ accent: "#ff8a3d" })   // palette roles of your own
 //
 // Theme.instance (and its shortcuts Theme.palette, Theme.metrics, ...) is
-// the result, for code outside any ThemeScope. Theme.available lists the
-// themes installed, for a theme menu. ThemeScope themes a part of
+// the result, for code outside any ThemeScope. ThemeScope themes a part of
 // the item tree differently.
+//
+// Quilt has no theme of its own: an application links and imports the one
+// it uses (Quilt.Themes.Soft, say) or writes its own, and sets Theme.spec.
 class QuiltTheme : public QObject
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(Theme)
     QML_SINGLETON
-    Q_PROPERTY(QuiltThemeSpec *quilt READ quilt CONSTANT)
-    // Every theme there is to choose from: Quilt's own, then the bundled
-    // themes when the optional Quilt.Themes module is installed (its Catalog).
-    Q_PROPERTY(QList<QuiltThemeSpec *> available READ available CONSTANT)
     Q_PROPERTY(QuiltThemeSpec *spec READ spec WRITE setSpec NOTIFY specChanged)
     // Motion and metrics from another spec than the look (null: the look's own).
     Q_PROPERTY(QuiltThemeSpec *feel READ feel WRITE setFeel NOTIFY feelChanged)
@@ -205,9 +206,7 @@ public:
     static QuiltTheme *create(QQmlEngine *engine, QJSEngine *);
     static QuiltTheme *current() { return s_current; }
 
-    QuiltThemeSpec *quilt() const { return m_quilt; }
-    QList<QuiltThemeSpec *> available();
-    QuiltThemeSpec *spec() const { return m_spec ? m_spec.data() : m_quilt; }
+    QuiltThemeSpec *spec() const { return m_spec; }
     void setSpec(QuiltThemeSpec *spec);
     QuiltThemeSpec *feel() const { return m_feel; }
     void setFeel(QuiltThemeSpec *feel);
@@ -251,19 +250,20 @@ signals:
 
 private:
     void invalidate();
+    // Drops the instances made from a spec that is going away.
+    void drop(const QObject *spec);
     void updateInstance();
+    // Warns once, after start-up, when parts are drawn with no theme.
+    void checkThemed();
 
     static QuiltTheme *s_current;
-    QQmlEngine *m_engine;
-    QuiltThemeSpec *m_quilt = nullptr;
-    QQmlComponent *m_quiltLook = nullptr;
+    bool m_unthemedChecked = false;
     QPointer<QuiltThemeSpec> m_spec, m_feel;
     bool m_dark = true;
     QVariantMap m_overrides;
     bool m_reduceMotion = false;
     bool m_reduceTransparency = false;
     QHash<QString, QuiltThemeInstance *> m_cache;
-    QList<QuiltThemeSpec *> m_available;
     QPointer<QuiltThemeInstance> m_instance;
     qreal m_dragThreshold = 3;
     qreal m_coarseFactor = 10;
@@ -314,6 +314,8 @@ public:
 
     // Every scope with no enclosing scope; they follow Theme.
     static void refreshRoots();
+    // Whether any of them draws with no theme.
+    static bool anyUnthemedRoot();
 
 signals:
     void specChanged();

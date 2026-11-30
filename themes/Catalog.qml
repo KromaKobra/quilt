@@ -1,14 +1,20 @@
+pragma Singleton
 import QtQuick
 import Quilt.Style
+import Quilt.Themes.Quilt
 import Quilt.Themes.Soft
+import Quilt.Themes.Bauhaus
 
-// Every bundled theme, in the order a theme menu lists them. Theme.available
-// reads `themes` (after Quilt's own), so an application's theme menu needs
-// no list of its own:
+// Every theme, in the order a theme menu lists them. For pickers that offer
+// them all (Quilt's examples, tests and benchmarks); importing it brings
+// every theme along, so an application that uses one imports only that one.
 //
-//     Instantiator { model: Theme.available; delegate: Action { ... } }
+//     import Quilt.Themes
+//     Instantiator { model: Catalog.themes; delegate: Action { ... } }
 QtObject {
     readonly property list<ThemeSpec> themes: [
-        Soft { }
+        QuiltSpec { },
+        Soft { },
+        Bauhaus { }
     ]
 }

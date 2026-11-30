@@ -9,6 +9,7 @@ pragma ComponentBehavior: Bound
 // docs/theming.md explains materials, elevation and the press spring.
 import QtQuick
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 ApplicationWindow {
     id: window
@@ -16,6 +17,9 @@ ApplicationWindow {
     height: 560
     visible: true
     title: "Box lab"
+    // The controls draw in the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
     // The lab's own surface, whatever the application's theme.
     background: Rectangle { color: lab.surface }
 
@@ -85,7 +89,6 @@ ApplicationWindow {
             width: 380
             height: 460
             kind: Part.Panel
-            ThemeScope.spec: Theme.quilt
             Inspector {
                 anchors { fill: parent; margins: 8 }
                 Section {

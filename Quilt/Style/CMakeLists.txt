@@ -1,5 +1,5 @@
 # Quilt.Style: the theme engine (native/: Box, Part, Theme, ThemeScope and
-# the types a theme is written in), Quilt's own theme, and the icon, menu and
+# the types a theme is written in) and the icon, menu and
 # tooltip that docking and controls both draw with. Built from
 # ../CMakeLists.txt. docs/theming.md explains how the pieces fit.
 
@@ -8,8 +8,6 @@ qt_add_qml_module(quiltstyle
     URI Quilt.Style
     VERSION 1.0
     QML_FILES
-        QuiltSpec.qml
-        QuiltLook.qml
         TrackPart.qml
         SwitchPart.qml
         CheckPart.qml

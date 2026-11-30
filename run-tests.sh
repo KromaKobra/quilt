@@ -54,13 +54,12 @@ lint() {
 }
 # A singleton linted as a file is wrongly reported as "not declared as
 # singleton in qmldir" (Qt 6.12), so those are linted without that category.
-SINGLETONS="Quilt/Controls/Expression.qml Quilt/Controls/Clipboard.qml Quilt/Controls/ColorHistory.qml"
+SINGLETONS="Quilt/Controls/Expression.qml Quilt/Controls/Clipboard.qml Quilt/Controls/ColorHistory.qml themes/Catalog.qml"
 OTHERS=""
 # (examples/cpp-host/Main.qml uses a C++ type, so it is linted by its CMake
 # build instead: cmake --build <dir> --target all_qmllint.)
-# The bundled themes too, when the themes/ submodule is there.
-THEMES=""
-[ -d themes ] && THEMES="$(ls themes/*.qml themes/*/*.qml 2>/dev/null || true)"
+# And the themes.
+THEMES="$(ls themes/*.qml themes/*/*.qml)"
 for f in Quilt/*.qml Quilt/Style/*.qml Quilt/Controls/*.qml Quilt/Params/*.qml examples/*.qml $THEMES; do
     case " $SINGLETONS " in
         *" $f "*) ;;

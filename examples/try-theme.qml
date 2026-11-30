@@ -11,6 +11,8 @@
 // is opened under it. Change any value below and run the file again.
 import QtQuick
 import Quilt.Controls
+// QuiltLook, which Paper's look starts from.
+import Quilt.Themes.Quilt
 
 // The root is a plain QtObject (not a window): the gallery opens its own.
 QtObject {
@@ -45,7 +47,7 @@ QtObject {
         metrics { radius: 2; controlRadius: 0; innerRadius: 0 }
         motion { duration: 200; easing: Easing.OutQuad }
 
-        // The look: Quilt's own (QuiltLook), with fields drawn as a single
+        // The look: the Quilt theme's (QuiltLook), with fields drawn as a single
         // rule underneath, no box. `field` is a PartStyle: how a field looks
         // in each state. A painter draws what a material can't: here the
         // underline, 2 px and in the accent while focused.

@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // TextField and TextArea: commit on Enter or focus loss, revert on Esc.
 //
@@ -19,6 +20,10 @@ Item {
     id: root
     width: 420
     height: 400
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property string name: "Cube"
     property var log: []

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // What every control draws with: Box (a material, its shadows, its
 // corners), Part (a kind of part in a state, styled by the theme's Look),
@@ -15,6 +16,10 @@ Item {
     id: root
     width: 400
     height: 300
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     // A theme whose look paints every field and button.
     ThemeSpec {
@@ -70,7 +75,7 @@ Item {
         when: windowShown
 
         function cleanup() {
-            Theme.spec = Theme.quilt;
+            Theme.spec = quilt;
             Theme.dark = true;
         }
 
@@ -99,7 +104,7 @@ Item {
             compare(b.overflow, 0);
         }
 
-        // ---- Quilt's own look, part by part (what Face used to draw)
+        // ---- The Quilt theme's look, part by part (what Face used to draw)
 
         function test_quilts_parts_draw_what_the_controls_drew() {
             const p = Theme.palette;
@@ -175,7 +180,7 @@ Item {
             verify(ring.invalid);
         }
 
-        function test_no_painters_in_quilts_own_look() {
+        function test_no_painters_in_the_quilt_look() {
             const b = createTemporaryObject(buttonComponent, root);
             compare(root.childNamed(b.background, "painter"), null);
             compare(Theme.look.field.painter, null);
@@ -198,7 +203,7 @@ Item {
             compare(Qt.size(b.implicitWidth, b.implicitHeight), size);    // the button keeps its size
             verify(root.childNamed(n.background, "painter"));
 
-            Theme.spec = Theme.quilt;
+            Theme.spec = quilt;
             tryVerify(() => root.childNamed(bg, "painter") === null);   // (destroyed a moment later)
         }
 

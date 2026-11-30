@@ -30,6 +30,8 @@ import QtQuick
 import Quilt
 import Quilt.Controls
 import Quilt.Params
+// Every theme, for View › Theme. An application imports only the one it uses.
+import Quilt.Themes
 
 ApplicationWindow {
     id: window
@@ -41,6 +43,9 @@ ApplicationWindow {
     frameless: true
     title: "Quilt sandbox" + (dock.activePanel ? " — " + dock.activePanel.title : "")
     color: Theme.palette.canvas
+
+    // Quilt has no theme of its own: start in the catalog's first.
+    Component.onCompleted: Theme.spec = Catalog.themes[0]
 
     // View › Inspector in Other Mode: a ThemeScope on one panel.
     property bool inspectorOtherMode: false
@@ -260,7 +265,7 @@ ApplicationWindow {
                 id: themeMenu
                 title: "Theme"
                 Instantiator {
-                    model: Theme.available
+                    model: Catalog.themes
                     delegate: Action {
                         required property var modelData
                         text: modelData.name

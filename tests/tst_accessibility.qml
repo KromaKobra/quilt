@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 import Quilt
 import Quilt.Controls
+import Quilt.Themes.Quilt
 
 // What assistive technology is told: each control's role, its name (the
 // row label), and its value and state in words.
@@ -20,6 +21,10 @@ Item {
     id: root
     width: 420
     height: 480
+
+    // Quilt has no theme of its own; these tests run under the Quilt theme.
+    QuiltSpec { id: quilt }
+    Component.onCompleted: Theme.spec = quilt
 
     property real opacityValue: 0.62
 

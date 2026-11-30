@@ -22,16 +22,17 @@ Editing QML in `Quilt/` or `themes/` needs a rebuild (`cmake --build build/quilt
 
 | Theme | Where | Modes |
 |---|---|---|
-| Quilt | `Quilt/Style/QuiltSpec.qml`, `QuiltLook.qml`; always there (`Theme.quilt`) | Dark and light |
-| Soft | `themes/Soft` (the `Quilt.Themes` submodule), when it is built | Light and dark |
+| Quilt | `themes/Quilt` (`Quilt.Themes.Quilt`) | Dark and light |
+| Soft | `themes/Soft` (`Quilt.Themes.Soft`) | Light and dark |
+| Bauhaus | `themes/Bauhaus` (`Quilt.Themes.Bauhaus`) | Light and dark |
 
-The examples list every installed theme in **View › Theme** (`Theme.available`).
+None is a default: an application imports the one it uses. The gallery and the sandbox import them all (`Catalog.themes`, from `Quilt.Themes`), list them in **View › Theme** and start in the first.
 
 ### In the examples
 
 | Where | Menu item | What it shows |
 |---|---|---|
-| Gallery, sandbox | View › Theme | Every installed theme |
+| Gallery, sandbox | View › Theme | Every theme in `themes/` |
 | Gallery, sandbox | View › Dark theme | The theme's other mode |
 | Gallery | View › High contrast | An outline round every control: the palette's `controlBorder`, as an override (`Theme.overrides`) |
 | Gallery | View › No motion | Every duration 0, no spring (`Theme.reduceMotion`) |
@@ -40,6 +41,8 @@ The examples list every installed theme in **View › Theme** (`Theme.available`
 | Sandbox | View › Always Show Panel Buttons | Pop-out, maximize and close stay visible instead of appearing on hover |
 
 Under Soft, press and hold a button, a segment or a switch: the part springs into the surface and bounces back when let go.
+
+Under Bauhaus, toggle a switch (its half-disc turns to face the way it went), grab a slider's diamond (it turns a quarter), or switch to the theme and watch the shapes assemble. With View › No motion they appear in place.
 
 The gallery's States section, at the bottom left, shows what every theme must keep readable: driven (violet, with ƒ), mixed, invalid and read-only.
 
@@ -55,12 +58,12 @@ What's in it, top to bottom:
 
 - **`light: Colors { … }`**: the palette. Paper gives no `dark`, so it is light-only.
 - **`metrics { … }` and `motion { … }`**: corner radii and timing.
-- **`look: Component { QuiltLook { … } }`**: Quilt's own part styles, with `field` and `fieldLevel` replaced. The field draws nothing itself and has a *painter* for its underline.
+- **`look: Component { QuiltLook { … } }`**: the Quilt theme's part styles (`import Quilt.Themes.Quilt`), with `field` and `fieldLevel` replaced. The field draws nothing itself and has a *painter* for its underline.
 
 [theming.md](theming.md) lists every palette role, metric, part and state. The quickest experiments:
 
 ```qml
-light: Colors { surface: "#faf7f0"; accent: "#c2410c"; /* … */ }    // colours: leave out `look` to keep Quilt's
+light: Colors { surface: "#faf7f0"; accent: "#c2410c"; /* … */ }    // colours: keep `look: Component { QuiltLook { } }` for the rest
 metrics { radius: 0; controlHeight: 30 }                             // shape and size
 motion { springFrequency: 5; springDamping: 0.4 }                    // a press that bounces
 button: PartStyle { radius: 999; pressed.scale: 0.95 }               // in the look: pill buttons that squeeze
@@ -71,9 +74,10 @@ button: PartStyle { radius: 999; pressed.scale: 0.95 }               // in the l
 `Theme.feel` takes metrics and motion from a second spec, while the colours and look stay with `Theme.spec`. This lets you tell whether a reaction comes from how a theme looks or from how it moves:
 
 ```qml
+QuiltSpec { id: quilt }         // import Quilt.Themes.Quilt
 Component.onCompleted: {
     Theme.spec = paper;         // Paper's colours and look…
-    Theme.feel = Theme.quilt;   // …with Quilt's own sizes, motion and hover behaviour
+    Theme.feel = quilt;         // …with the Quilt theme's sizes, motion and hover behaviour
 }
 ```
 

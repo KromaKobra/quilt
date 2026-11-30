@@ -76,7 +76,6 @@ Sizes are approximate lines of code, not counting comments and blank lines. ★ 
 | `native/quilttokens.h/.cpp` | The plain groups a theme is made of: `Colors` (a palette), `Typography`, `Metrics`, `Motion` |
 | ★ `native/quiltbox.h/.cpp`, `quiltboxpaint.h`, `shaders/box.*` | **`Box`**: a rounded box in a `Material`, with soft shadows, batched on the GPU; the same formulas on the CPU for the software renderer |
 | `native/quiltmaterial.h`, `quiltshadow.h` | `Material` and the `shadow` value type |
-| `QuiltSpec.qml`, `QuiltLook.qml` | **Quilt's own theme**: its two palettes, and its part styles (a template for writing a Look) |
 | `TrackPart.qml`, `SwitchPart.qml`, `CheckPart.qml`, `DialPart.qml`, `Spinner.qml` | Composite parts: a slider's groove and fill, a switch, a checkbox and its tick, a knob, a busy wheel |
 | `WindowOverlay.qml` | A theme's optional layer over a whole window (scanlines, grain) |
 | `Icon.qml`, `Icons.js` | Line glyphs drawn from SVG paths on a 12-unit grid, and the table of paths |
@@ -84,12 +83,16 @@ Sizes are approximate lines of code, not counting comments and blank lines. ★ 
 | `ToolTip.qml`, `Tip.qml` | A themed tooltip, and `Tip`, which creates one only while it is wanted |
 | `Rebind.qml` | Makes a property re-read its binding (fixes stale stock checkboxes) |
 
-### `themes/`: the bundled themes (a submodule)
+### `themes/`: the themes, one module each
+
+`Quilt.Style` holds no theme. Each theme is its own module, and an application imports only the one it uses.
 
 | File | What it does |
 |---|---|
-| `Catalog.qml` | `Quilt.Themes`: the list of bundled themes that `Theme.available` reads |
+| `Catalog.qml` | `Quilt.Themes`: `Catalog.themes`, every theme, for the examples' theme menus, the tests and the benchmarks |
+| `Quilt/QuiltSpec.qml`, `Quilt/QuiltLook.qml` | **Quilt**: quiet chrome; its two palettes, and its part styles (a template for writing a Look) |
 | `Soft/Soft.qml`, `Soft/SoftLook.qml` | **Soft**: one matte material, everything extruded or pressed in, one accent; its palettes and its look |
+| `Bauhaus/Bauhaus.qml`, `Bauhaus/BauhausLook.qml` | **Bauhaus**: cream paper and four inks, flat blocks and discs; painters draw the diamonds, half-discs, triangles and quarter-discs; its palettes and its look |
 
 ### `Quilt/Controls/`: controls and the property grid
 
@@ -295,7 +298,7 @@ No code walks the interface to repaint it: each control has one `theme` property
 | Typed text is read wrongly | `NumberField._parse()`, `Expr.js` (`compute`, `tokenize`, `parseTokens`) |
 | A linked value doesn't update | `ParameterSet._lookup()`, `_index()`, `_propagate()` |
 | Generated inspector rows are wrong | `Inspector._kind()`, `_component()`, `_readHints()`, `_applyHints()` |
-| A colour or size is wrong | The theme's palette and metrics (`QuiltSpec.qml`, or the theme's spec), then its Look (`QuiltLook.qml`), then the control's `Part` |
+| A colour or size is wrong | The theme's palette and metrics (its spec, such as `themes/Quilt/QuiltSpec.qml`), then its Look (`themes/Quilt/QuiltLook.qml`), then the control's `Part` |
 | A part looks wrong in one state | Its `PartStyle` and the order states are laid in (`native/quiltpartstyle.cpp`, `resolve()`) |
 | Shadows or corners are drawn wrong | `native/quiltboxpaint.h` (CPU) and `shaders/box.frag` (GPU): the same formulas |
 | A theme's painter misbehaves | `QuiltPart::updatePainter()`, and the painter's Component |
