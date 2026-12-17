@@ -7,7 +7,7 @@ import Quilt.Themes.Quilt
 // The property grid: PropertyRow, Section and Inspector, built by hand and
 // generated from parameter objects.
 //
-// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+// HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
 //   - Each `Component { id: ... }` is a template for the thing under test;
 //     every test creates a fresh one with make() / createTemporaryObject().

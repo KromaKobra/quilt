@@ -436,7 +436,7 @@ QtObject {
     // ---------------------------------------------------------------------
     //  Persistence: saving and restoring the arrangement of every window
 
-    // The whole arrangement as a plain object (see docs/integration.md §7):
+    // The whole arrangement as a plain object (see docs/docking.md):
     // { version, main: <tree>, windows: [{ x, y, width, height, layout }],
     //   closed: [ids of panels that are registered but not open] }.
     // `w => ({...})` returns an object literal; the parentheses stop the braces

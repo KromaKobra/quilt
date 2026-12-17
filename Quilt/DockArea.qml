@@ -17,7 +17,7 @@ import "LayoutTree.js" as Tree
 // below and the shared DockManager. Every pop-out window hosts a secondary
 // DockArea that shares the same manager, so panels move freely between them.
 //
-// HOW IT WORKS, in brief (docs/architecture.md has the long version):
+// HOW IT WORKS, in brief:
 //   - `root` holds this area's layout tree: plain JS objects from LayoutTree.js.
 //   - Every change goes through mutate(fn): fn returns the new tree, and the
 //     area then brings the screen up to date (_sync).
@@ -403,7 +403,7 @@ Item {
 
     // ---- drag and drop of panels ----
     //
-    // The sequence (docs/architecture.md "Drag and drop" has the detail):
+    // The sequence:
     //   1. A tab starts a drag: startDrag() -> manager.beginDrag(), and
     //      dragProxy's Drag.active = true starts the platform drag loop.
     //   2. While it moves, the DropArea below calls dragMoved(), which asks

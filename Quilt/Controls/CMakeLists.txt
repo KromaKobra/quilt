@@ -1,8 +1,6 @@
 # Quilt.Controls: the value controls, the property grid and the window
 # chrome. Built from ../CMakeLists.txt.
 
-# Only needed when building Quilt into a C++ app with CMake (see
-# docs/integration.md §1, option B); loading QML from the folder ignores it.
 # The two properties mark which files are singletons and which are internal,
 # the same information the qmldir file gives (keep the two in step).
 set_source_files_properties(Expression.qml ColorHistory.qml Clipboard.qml

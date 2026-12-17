@@ -2,7 +2,7 @@ import QtQuick
 import Quilt.Style
 
 // Quilt: quiet chrome, in a dark and a light version.
-// docs/visual-design.md explains every value.
+// See docs/reference/style.md for palette roles.
 //
 //     import Quilt.Themes.Quilt
 //     Component.onCompleted: Theme.spec = quilt

@@ -3,8 +3,7 @@
 //
 //     qml6 -I build/quilt/qml examples/try-theme.qml
 //
-// docs/theming.md explains every part of a theme; docs/try-themes-and-layouts.md
-// what to try.
+// See docs/theming.md for theme setup and overrides.
 //
 // How it works: a ThemeSpec named `paper` describes the theme; at start-up
 // it is made the current theme (Theme.spec = paper) and the gallery example

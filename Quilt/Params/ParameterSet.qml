@@ -24,7 +24,7 @@ import Quilt.Controls
 // interactive editing of hundreds or a few thousand values, not for
 // evaluating animation channels every frame.
 //
-// HOW IT WORKS (docs/architecture.md, "The parameter engine", has more):
+// HOW IT WORKS:
 //   _byName   name -> Parameter
 //   _parsed   name -> the parsed expression of each driven parameter
 //   _readers  name -> the parameters whose expressions read it (rebuilt

@@ -9,7 +9,7 @@ import "../Quilt/LayoutTree.js" as Tree
 // with the offscreen platform. The platform drag-and-drop loop can't run
 // headless, so drag tests drive the same entry points the DropAreas call.
 //
-// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+// HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
 //   - Each `Component { id: ... }` is a template for the thing under test;
 //     every test creates a fresh one with make() / createTemporaryObject().

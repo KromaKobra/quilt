@@ -6,7 +6,7 @@ import Quilt.Themes.Quilt
 // NumberField: the interaction grammar from docs/controls.md, exercised
 // with simulated mouse, wheel and keys.
 //
-// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+// HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
 //     Its properties stand in for an application's data, and `log`
 //     records what the controls' transaction signals reported.

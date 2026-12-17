@@ -6,7 +6,7 @@ import Quilt.Params
 
 // Quilt.Params: expressions between parameters, and controls bound to them.
 //
-// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+// HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
 //     Its properties stand in for an application's data, and `log`
 //     records what the controls' transaction signals reported.

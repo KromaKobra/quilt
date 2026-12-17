@@ -1,11 +1,11 @@
 # quiltshot: loads a QML window, plays a script of input and saves
 # screenshots of whole windows, popups included. A developer tool for
-# checking visuals headlessly; Quilt itself needs no build.
+# checking visuals after building Quilt.
 #
 #   cmake -S tools/quiltshot -B build/quiltshot && cmake --build build/quiltshot
-#   QT_QPA_PLATFORM=offscreen build/quiltshot/quiltshot examples/gallery.qml script.txt
+#   QUILT_IMPORT=build/quilt/qml QT_QPA_PLATFORM=offscreen build/quiltshot/quiltshot examples/gallery.qml script.txt
 #
-# See docs/testing.md, "Headless screenshots".
+# See main.cpp for script commands.
 
 cmake_minimum_required(VERSION 3.21)
 project(quiltshot LANGUAGES CXX)

@@ -51,7 +51,7 @@ Item {
     property color background: inspector.theme.palette.surface    // what the inspector sits on, for the scroll fades
 
     // Parameter objects to build rows from: a JS array, a list of QObjects,
-    // a ListModel or a C++ item model (docs/controls-guide.md has the
+    // a ListModel or a C++ item model (docs/controls.md has the
     // details). `delegates` adds your own controls for your own types:
     // { "curve": Component }.
     property var model: null

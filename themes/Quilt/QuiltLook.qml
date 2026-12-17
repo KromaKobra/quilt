@@ -6,7 +6,7 @@ import Quilt.Style
 // here.
 //
 // Quilt creates one of these per mode; `palette` is that mode's colours.
-// docs/visual-design.md explains the choices; docs/theming.md lists the parts.
+// See docs/reference/style.md for the list of parts.
 Look {
     id: look
 

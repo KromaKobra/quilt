@@ -1,0 +1,118 @@
+# Docking
+
+[Documentation](README.md) · [Docking API](reference/docking.md) · [Working example](../examples/minimal.qml)
+
+Use one main `DockArea`. Give every panel a unique, stable `panelId` so saved
+layouts survive title changes. Quilt manages the parent, geometry and visibility
+of each panel. Bind the host window's minimum size to `dock.minimumWidth` and
+`dock.minimumHeight`.
+
+## Initial layout
+
+Place this inside a [themed window](getting-started.md#first-window).
+
+```qml
+DockArea {
+    id: dock
+    anchors.fill: parent
+    DockPanel { panelId: "view"; title: "Viewport"; closable: false }
+    DockPanel { panelId: "tools"; title: "Tools"; area: Dock.Right; areaSize: 0.25 }
+    DockPanel { panelId: "log"; title: "Log"; area: Dock.Bottom }
+}
+```
+
+The log spans the full width because it comes last. Declare it before Tools
+to give Tools the full height. Panels with the same area share a tab group.
+Set `openOnStart: false` to hide a panel until `dock.openPanel("log")`.
+
+### An explicit `defaultLayout`
+
+Use this for anything the hints can't express. Use a layout tree like the `main` member of `saveLayout()`.
+
+```qml
+DockArea {
+    defaultLayout: ({
+        row: [
+            { tabs: ["outliner", "assets"], size: 0.2 },
+            { column: [
+                { tabs: ["viewport", "uv"], current: "viewport" },
+                { tabs: ["timeline"], size: 0.25 }
+            ] },
+            { tabs: ["inspector"], size: 0.22 }
+        ]
+    })
+    // ... DockPanels ...
+}
+```
+
+The node types are:
+
+- `{ row: [...] }` lays its children out left to right.
+- `{ column: [...] }` lays its children out top to bottom.
+- `{ tabs: ["id", ...], current: "id" }` is a tab group.
+
+Any child can carry `size`, its fraction of the parent. Children without one share whatever is left.
+
+Panels missing from `defaultLayout` are still placed by their hints, unless `openOnStart: false`.
+
+## Pop-out windows
+
+- The new window is a full dock host, so other panels can be docked into it.
+- When its last panel leaves, the window closes itself.
+- When the user closes it, its panels go back to the main window. Set `windowClosePolicy: Dock.ClosePanels` to close them instead. Non-closable panels always go back.
+
+Set `floatable: false` on a panel to keep it in the main window. Set
+`allowPopOut: false` on the area to disable pop-outs throughout the app.
+The [sandbox](../examples/sandbox.qml) uses `windowComponent` to customise the new window.
+
+## Save and restore
+
+Set `autoSaveKey: "main"` on the main area to persist the layout across runs.
+For a C++ host, set the application and organisation names before loading QML.
+For per-document layouts, store the result yourself.
+
+```qml
+Button { text: "Save";  onClicked: myStore.layout = JSON.stringify(dock.saveLayout()) }
+Button { text: "Load";  onClicked: dock.restoreLayout(myStore.layout) }
+Button { text: "Reset"; onClicked: dock.resetLayout() }   // back to defaultLayout + hints
+```
+
+Restoring is forgiving, so layouts survive app updates:
+
+- Unknown panel ids are skipped, and their empty groups collapse.
+- Panels that exist now but aren't in the saved layout are placed by their hints. This covers panels added in a newer version of your app.
+- Panels listed in `closed` stay closed.
+- A non-floatable panel is never restored into a pop-out window.
+- `restoreLayout` returns `false`, and changes nothing, for invalid JSON or an unknown `version`.
+
+## Panels created at runtime
+
+Panels can be created on the fly, for example one per open document:
+
+```qml
+Component {
+    id: documentPanel
+    DockPanel {
+        property url file
+        title: file.toString().split("/").pop()
+        Editor { anchors.fill: parent; source: parent.file }
+    }
+}
+
+function openDocument(file) {
+    const id = "doc:" + file;
+    if (dock.panel(id)) { dock.openPanel(id); return; }
+    const p = documentPanel.createObject(dock, { panelId: id, file: file });
+    dock.addPanel(p);                     // opens it (Center group) unless openOnStart is false
+}
+
+function forgetDocument(id) {
+    const p = dock.panel(id);
+    dock.removePanel(id);                 // closes and unregisters; the object is yours
+    p.destroy();
+}
+```
+
+Create dynamic panels with the `DockArea` as their parent (`createObject(dock, ...)`) so they live as long as it does.
+
+A saved layout may mention dynamic panels. Recreate and `addPanel` them before calling `restoreLayout`, or their places are dropped.

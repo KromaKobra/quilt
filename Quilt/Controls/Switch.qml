@@ -16,7 +16,7 @@ T.Switch {
     readonly property ThemeInstance theme: ThemeScope.instance
 
     // Parameter state: the same members on every value control (see
-    // ValueEdit.qml and docs/controls-guide.md §5-6).
+    // ValueEdit.qml and docs/controls.md).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal

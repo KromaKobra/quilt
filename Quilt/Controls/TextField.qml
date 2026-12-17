@@ -28,7 +28,7 @@ T.TextField {
     property bool flat: false               // no fill or ring of its own; for use inside another control
 
     // ---- parameter state: the same members on every value control. See
-    // ValueEdit.qml and docs/controls-guide.md §5-6 for what each one does.
+    // ValueEdit.qml and docs/controls.md for what each one does.
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal

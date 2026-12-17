@@ -5,7 +5,7 @@
 #     qml -I build/quilt/qml examples/gallery.qml
 #
 # An application doesn't use this file: it adds the Quilt/ folder with
-# add_subdirectory() and links Quilt::Quilt (docs/integration.md §1).
+# add_subdirectory() and links Quilt::Quilt (docs/getting-started.md).
 
 cmake_minimum_required(VERSION 3.21)
 project(Quilt LANGUAGES CXX)

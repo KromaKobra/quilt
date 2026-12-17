@@ -9,7 +9,7 @@ import Quilt.Themes.Quilt
 // theme nothing is styled, instances are shared, ThemeScope themes part of
 // the tree, and a PartStyle lays its states over each other in a fixed order.
 //
-// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+// HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
 //   - The `TestCase` runs every function whose name starts with test_, one
 //     after another, once the window is shown (`when: windowShown`). Inside

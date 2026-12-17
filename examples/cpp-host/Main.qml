@@ -95,7 +95,7 @@ ApplicationWindow {
                     label: "Locked"
                     description: "A locked shape refuses every edit: the C++ setters ignore it."
                     // While locked, every setter refuses: each field snaps back to what the C++
-                    // object holds (the "app owns the value" contract, docs/controls-guide.md §2).
+                    // object holds (the "app owns the value" contract, docs/controls.md).
                     Switch { checked: shape.locked; onEdited: v => shape.locked = v }
                 }
 

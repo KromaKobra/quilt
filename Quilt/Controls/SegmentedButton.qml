@@ -27,7 +27,7 @@ T.Control {
     property bool exclusive: true   // true: exactly one option is on; false: independent toggles
 
     // Parameter state: the same members on every value control (see
-    // ValueEdit.qml and docs/controls-guide.md §5-6).
+    // ValueEdit.qml and docs/controls.md).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal

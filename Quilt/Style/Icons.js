@@ -1,7 +1,6 @@
 .pragma library
 
-// Icons.js: Quilt's glyph table, a shared library (see qml-primer.md for what
-// `.pragma library` means) used by Icon.qml.
+// Shared glyph table used by Icon.qml.
 //
 // Quilt's glyphs: SVG path data on a 12 x 12 grid, drawn as 1.3 px strokes
 // with round caps and joins. One shared table, so an Icon costs no more

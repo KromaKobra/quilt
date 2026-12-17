@@ -18,8 +18,8 @@
 //     }
 
 // Colors: the colours of one mode (light or dark), by role: a palette. A
-// theme gives one per mode it supports; docs/visual-design.md says what each role
-// is for. The derived roles (selection, textSelection, rowHover, focus,
+// theme gives one per mode it supports; see docs/reference/style.md for the roles.
+// The derived roles (selection, textSelection, rowHover, focus,
 // fillInk, accent2) follow the others until set.
 class QuiltPalette : public QObject
 {

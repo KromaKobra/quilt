@@ -12,8 +12,8 @@ import Quilt.Controls
 // an expression is set. Every Quilt control accepts one as `param:`, and
 // Inspector { model: … } builds rows from a list of them.
 //
-// A Parameter is a *parameter object* in the sense of docs/controls-guide.md
-// §6: it has the members controls look for (value, setValue, defaultValue,
+// A Parameter is a *parameter object* in the sense of docs/controls.md
+// and has the members controls look for (value, setValue, defaultValue,
 // state, expression, setExpression, message, reference, readOnly, beginEdit,
 // endEdit). The evaluating is done by its ParameterSet, not here: when its
 // value or expression changes, it tells the set (_valueChanged,

@@ -46,7 +46,7 @@ QtObject {
     // ---- state: from the parameter object when there is one
     //
     // Each of these reads one member from the control's `param` (a parameter
-    // object; see docs/controls-guide.md §6) if the param has that member, and
+    // object; see docs/controls.md) if the param has that member, and
     // otherwise from the control's own property of the same role. `x ?? y` is
     // "x unless null/undefined, else y"; `!== undefined` tests "has this member".
 

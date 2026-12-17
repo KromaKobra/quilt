@@ -7,8 +7,7 @@
 // drag split gaps to resize, double-click a tab to maximize it. In the
 // inspector, drag a number sideways, or click it and type.
 //
-// New to QML? docs/qml-primer.md explains the syntax used here, and
-// docs/getting-started.md walks through this file step by step.
+// See docs/getting-started.md for integration options.
 import QtQuick
 // `import Quilt` gives DockArea, DockPanel and Dock (docking).
 import Quilt

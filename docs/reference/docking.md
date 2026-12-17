@@ -1,0 +1,93 @@
+# Docking API
+
+[Documentation](../README.md) · [Guide](../docking.md)
+
+[DockArea (Item)](#dockarea-item) · [DockPanel (Item)](#dockpanel-item) · [DockWindow (ApplicationWindow)](#dockwindow-applicationwindow) · [Dock (enums)](#dock-enums) · [DockStyle](#dockstyle)
+
+## DockArea (Item)
+
+Configuration. Set these on the main area:
+
+| Property | Type | Default | |
+|---|---|---|---|
+| *(default)* `panels` | `list<DockPanel>` | | The panels |
+| `defaultLayout` | `var` | `null` | Starting layout (JSON tree, see [initial layout](../docking.md#initial-layout)) |
+| `style` | `DockStyle` | `DockStyle {}` | [Layout metrics and behaviour](#dockstyle) |
+| `windowComponent` | `Component` | `null` (uses `DockWindow`) | Creates pop-out windows |
+| `allowPopOut` | `bool` | `true` | Pop-out windows allowed at all |
+| `windowClosePolicy` | `int` | `Dock.ReturnPanels` | Or `Dock.ClosePanels` |
+| `autoSaveKey` | `string` | `""` | Enables autosave under this key |
+
+Read-only:
+
+| Property | Type | |
+|---|---|---|
+| `isMain` | `bool` | This is the main area |
+| `activePanel` | `DockPanel` | Last panel the user interacted with |
+| `minimumWidth`, `minimumHeight` | `real` | Smallest size that fits the docked panels |
+| `title` | `string` | Titles of the visible tabs, joined with " · " |
+| `panelCount`, `stackCount` | `int` | Open panels / tab groups in this area |
+| `manager` | `var` | The shared manager (advanced use) |
+
+Methods (on any area; they act on the whole docking system):
+
+| Method | |
+|---|---|
+| `panel(id)` | The `DockPanel` with that id, or `null` |
+| `openPanel(id)` / `closePanel(id)` | Open (and raise) / close |
+| `popOut(id)` | Move into a new window. Returns its `DockArea`, or `null` if not allowed |
+| `toggleMaximized(id)` | Maximize the panel's tab group within its window, or restore it |
+| `saveLayout()` | Returns the layout object |
+| `restoreLayout(objOrJson)` | Returns `true` on success |
+| `resetLayout()` | Back to `defaultLayout` plus hints |
+| `addPanel(panel[, open])` | Register a runtime-created panel. Opens it unless `open` is false (default: `openOnStart`) |
+| `removePanel(id)` | Close and unregister. Doesn't destroy the panel |
+
+Signal: `layoutChanged()`, emitted on the main area after any change in any window.
+
+## DockPanel (Item)
+
+| Property | Type | Default | |
+|---|---|---|---|
+| `panelId` | `string` | required | Unique, stable id |
+| `title` | `string` | `panelId` | Tab text |
+| `icon` | `url` | | Tab icon |
+| `area` | `int` | `Dock.Center` | Placement hint |
+| `areaSize` | `real` | `0.25` | Fraction of the window for edge hints |
+| `openOnStart` | `bool` | `true` | |
+| `movable`, `floatable`, `closable`, `tabbable` | `bool` | `true` | Restrictions |
+| `minimumWidth`, `minimumHeight` | `real` | `120`, `80` | |
+| `maximumWidth`, `maximumHeight` | `real` | infinite | |
+| `background` | `color` | `theme.palette.surface` | `"transparent"` to show what's behind |
+| `isOpen` | `bool` | read-only | In some window's layout |
+| `isCurrent` | `bool` | read-only | The visible tab of its group |
+| `isPoppedOut` | `bool` | read-only | In a pop-out window |
+| `dockArea` | `DockArea` | read-only | The area showing it, or `null` |
+
+Methods: `open()`, `close()`, `popOut()`, `raise()`.
+
+## DockWindow (ApplicationWindow)
+
+| Property | |
+|---|---|
+| `manager` | required. Passed in by Quilt |
+| `dockArea` | read-only. The window's `DockArea` |
+| `mainWindow` | read-only. The main window (its palette and font are copied) |
+
+## Dock (enums)
+
+- `Dock.Center`, `Dock.Left`, `Dock.Right`, `Dock.Top`, `Dock.Bottom`: values for `DockPanel.area`.
+- `Dock.ReturnPanels`, `Dock.ClosePanels`: values for `DockArea.windowClosePolicy`.
+
+## DockStyle
+
+Set `style.gap`, `style.buttonsOnHover` and other properties on the main
+`DockArea`. Pop-outs share its style. Use [ThemeScope](../theming.md) for colours.
+
+| Property | Default |
+| --- | --- |
+| `gap`, `margin`, `tabHeight` | Theme metrics `gap`, `dockMargin`, `tabHeight` |
+| `radius` | −1 uses the theme radius |
+| `handleGrabSize`, `snapDistance`, `dropIndicatorSize` | 8, 10, 36 px |
+| `animationDuration`, `easing` | Theme motion `durationLayout`, `easing` |
+| `buttonsOnHover` | Theme motion `hoverReveal` |

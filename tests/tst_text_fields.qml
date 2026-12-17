@@ -5,7 +5,7 @@ import Quilt.Themes.Quilt
 
 // TextField and TextArea: commit on Enter or focus loss, revert on Esc.
 //
-// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+// HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
 //     Its properties stand in for an application's data, and `log`
 //     records what the controls' transaction signals reported.

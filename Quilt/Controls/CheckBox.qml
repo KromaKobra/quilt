@@ -18,7 +18,7 @@ T.CheckBox {
     readonly property ThemeInstance theme: ThemeScope.instance
 
     // Parameter state: the same members on every value control (see
-    // ValueEdit.qml and docs/controls-guide.md §5-6).
+    // ValueEdit.qml and docs/controls.md).
     property var param: null                    // a parameter object; replaces the properties below
     property var defaultValue                   // enables the modified marker and reset()
     property int paramState: Param.Normal

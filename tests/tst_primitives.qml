@@ -8,7 +8,7 @@ import Quilt.Themes.Quilt
 // corners), Part (a kind of part in a state, styled by the theme's Look),
 // focus rings and flashes made only when needed, and painters.
 //
-// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+// HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
 //   - Each `Component { id: ... }` is a template for the thing under test;
 //     every test creates a fresh one with createTemporaryObject().

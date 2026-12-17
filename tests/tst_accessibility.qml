@@ -8,7 +8,7 @@ import Quilt.Themes.Quilt
 // What assistive technology is told: each control's role, its name (the
 // row label), and its value and state in words.
 //
-// HOW THIS FILE WORKS (Qt Quick Test; docs/testing.md has more)
+// HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
 //   - Each `Component { id: ... }` is a template for the thing under test;
 //     every test creates a fresh one with make() / createTemporaryObject().

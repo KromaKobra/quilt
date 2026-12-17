@@ -198,7 +198,7 @@ ApplicationWindow {
         });
     }
 
-    // Creates a new panel at runtime and registers it (docs/integration.md §9).
+    // Creates a new panel at runtime and registers it (docs/docking.md).
     function newDocument() {
         documentCount += 1;
         const p = documentComponent.createObject(dock, {
@@ -239,7 +239,7 @@ ApplicationWindow {
                 id: panelsMenu
                 title: "Panels"
                 // The Panels submenu: one checkable item per registered panel, generated
-                // from the manager's panel list (docs/integration.md §6).
+                // from the manager's panel list (docs/docking.md).
                 Instantiator {
                     model: dock.manager ? dock.manager.panelOrder : []
                     delegate: MenuItem {
@@ -334,7 +334,7 @@ ApplicationWindow {
         })
 
         // Pop-out windows get the same title bar, without menus. The root must be a
-        // DockWindow (docs/integration.md §8).
+        // DockWindow (docs/docking.md).
         windowComponent: Component {
             DockWindow {
                 id: popout

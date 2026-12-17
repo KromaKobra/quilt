@@ -28,7 +28,7 @@ T.Control {
     property bool live: false               // true: report every keystroke
 
     // ---- parameter state: the same members on every value control (see
-    // ValueEdit.qml and docs/controls-guide.md §5-6).
+    // ValueEdit.qml and docs/controls.md).
     property var param: null
     property var defaultValue
     property int paramState: Param.Normal
