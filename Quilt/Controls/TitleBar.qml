@@ -105,22 +105,26 @@ Item {
     Row {
         id: leftSide
         anchors.verticalCenter: parent.verticalCenter
-        x: bar.buttonsOnLeft && buttons.visible ? buttons.width + 4 : 6
+        x: bar.buttonsOnLeft && buttons.visible ? buttons.width + 4 : iconSlot.visible ? 0 : 6
         spacing: 2
 
-        Image {
+        // The icon sits in the middle of a square as tall as the bar, so the gap
+        // to the window's edge matches the gaps above and below it.
+        Item {
+            id: iconSlot
             anchors.verticalCenter: parent.verticalCenter
             visible: bar.icon.toString() !== ""
-            source: bar.icon
-            width: 16
+            width: bar.height - leftSide.spacing    // the Row's spacing completes the square
             height: 16
-            sourceSize: Qt.size(32, 32)
-            fillMode: Image.PreserveAspectFit
-        }
-        Item {
-            width: 6
-            height: 1
-            visible: bar.icon.toString() !== ""
+            Image {
+                objectName: "titleBarIcon"
+                x: Math.round((bar.height - width) / 2)
+                source: bar.icon
+                width: 16
+                height: 16
+                sourceSize: Qt.size(32, 32)
+                fillMode: Image.PreserveAspectFit
+            }
         }
         MenuBar {
             id: menuBar

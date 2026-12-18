@@ -314,6 +314,27 @@ Item {
             compare(root.log, ["share"]);
         }
 
+        // The icon is as far from the window's edge as from the bar's top and
+        // bottom, in bars of any height, and the menus start after it.
+        function test_title_bar_icon_is_centred_in_its_corner_data() {
+            return [{ tag: "32", height: 32 }, { tag: "36", height: 36 }, { tag: "46", height: 46 }];
+        }
+        function test_title_bar_icon_is_centred_in_its_corner(data) {
+            const win = openWindow({ frameless: true });
+            win.bar.buttonsOnLeft = false;
+            const file = barItem(win, "&File");
+            compare(file.mapToItem(win.bar, 0, 0).x, 6);    // no icon: no gap for one
+
+            win.bar.height = data.height;
+            win.bar.icon = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+            const icon = find(win.bar, i => i.objectName === "titleBarIcon");
+            verify(icon.visible);
+            const corner = (data.height - icon.height) / 2;
+            tryVerify(() => icon.mapToItem(win.bar, 0, 0).y === corner);
+            compare(icon.mapToItem(win.bar, 0, 0).x, corner);
+            tryVerify(() => file.mapToItem(win.bar, 0, 0).x === data.height);   // once the row is laid out
+        }
+
         function test_title_bar_is_a_plain_menu_bar_with_the_system_frame() {
             const win = openWindow();
             verify(!win.bar.frameless);
