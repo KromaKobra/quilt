@@ -41,6 +41,7 @@ Item {
     readonly property string currentId: info ? info.current : ""
     readonly property var currentPanel: manager ? manager.panel(currentId) : null
     readonly property int currentIndex: panelIds.indexOf(currentId)
+    readonly property real stripHeight: style.hideSingleTabs && panelIds.length === 1 ? 0 : style.tabHeight
     readonly property bool maximized: area.maximizedStackId === stackId
     // A "solo" stack shows a non-tabbable panel: a plain title bar, no tabs.
     readonly property bool solo: !!currentPanel && !currentPanel.tabbable && panelIds.length === 1
@@ -176,7 +177,7 @@ Item {
 
         // A panel's own background, where it has one, under its content only.
         Box {
-            anchors { fill: parent; topMargin: stack.style.tabHeight }
+            anchors { fill: parent; topMargin: stack.stripHeight }
             visible: !!stack.currentPanel && !Qt.colorEqual(stack.currentPanel.background, stack.theme.palette.surface)
             radius: 0
             bottomLeftRadius: chrome.effectiveRadius
@@ -185,7 +186,8 @@ Item {
         }
         Part {
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: stack.style.tabHeight
+            height: stack.stripHeight
+            visible: height > 0
             kind: Part.TabStrip
             theme: stack.theme
             focused: chrome.focused
@@ -197,8 +199,34 @@ Item {
 
     Item {
         id: strip
+        visible: height > 0
+        // One stop per group. Keep focus here while the visible content changes.
+        activeFocusOnTab: activeFocus || (visible && stack.panelIds.length > 1)
+        Accessible.role: Accessible.PageTabList
+        Accessible.name: stack.currentPanel ? stack.currentPanel.title : ""
+        onVisibleChanged: {
+            if (!visible && stack._tabMenu)
+                stack._tabMenu.close();
+            if (!visible && activeFocus && stack.currentPanel)
+                stack.currentPanel.forceActiveFocus();
+        }
+        Keys.onPressed: event => {
+            const ids = stack.panelIds;
+            if (ids.length < 2 || event.modifiers !== Qt.NoModifier)
+                return;
+            let index = stack.currentIndex;
+            switch (event.key) {
+            case Qt.Key_Left: index = (index + ids.length - 1) % ids.length; break;
+            case Qt.Key_Right: index = (index + 1) % ids.length; break;
+            case Qt.Key_Home: index = 0; break;
+            case Qt.Key_End: index = ids.length - 1; break;
+            default: return;
+            }
+            stack.select(ids[index]);
+            event.accepted = true;
+        }
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: stack.style.tabHeight
+        height: stack.stripHeight
 
         // A HoverHandler reports whether the pointer is over its parent (`hovered`);
         // it never takes clicks. Here it reveals the panel buttons.
@@ -210,7 +238,7 @@ Item {
         Flickable {
             id: tabScroll
             anchors { left: parent.left; right: buttons.visible ? buttons.left : parent.right; top: parent.top; leftMargin: 2 }
-            height: stack.style.tabHeight       // not anchored: the Row needs it before its first layout
+            height: stack.stripHeight       // not anchored: the Row needs it before its first layout
             visible: !stack.solo
             contentWidth: tabRow.width
             contentHeight: height
@@ -273,7 +301,8 @@ Item {
                             kind: Part.Tab
                             theme: stack.theme
                             checked: tab.current
-                            focused: tab.active
+                            focused: tab.active || (tab.current && strip.activeFocus)
+                            focusRing: tab.current && strip.activeFocus
                             hovered: tabHover.hovered
                         }
 
@@ -490,7 +519,7 @@ Item {
                 theme: stack.theme
                 glyph: stack.maximized ? "restore" : "maximize"
                 tip: stack.maximized ? qsTr("Restore") : qsTr("Maximize")
-                visible: stack.maximized || stack.area.stackCount > 1
+                visible: stack.maximized || (stack.style.allowMaximize && stack.area.stackCount > 1)
                 onClicked: stack.manager.toggleMaximized(stack.currentId)
             }
             // Close: a tabbed panel has a close button on its tab; a solo one here.
@@ -610,7 +639,7 @@ Item {
         }
         MenuItem {
             text: stack.maximized ? qsTr("Restore") : qsTr("Maximize")
-            enabled: stack.maximized || stack.area.stackCount > 1
+            enabled: stack.maximized || (stack.style.allowMaximize && stack.area.stackCount > 1)
             onTriggered: stack.manager.toggleMaximized(tabMenu.panelId)
         }
         MenuSeparator { }

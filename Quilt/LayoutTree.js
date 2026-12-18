@@ -700,7 +700,7 @@ function limits(node, horizontal, opts, cache) {
             lo = Math.max(lo, horizontal ? c.minimumWidth : c.minimumHeight);
             hi = Math.min(hi, horizontal ? c.maximumWidth : c.maximumHeight);
         });
-        if (!horizontal) {
+        if (!horizontal && !(o.hideSingleTabs && node.panels.length === 1)) {
             lo += o.tabHeight || 0;
             hi += o.tabHeight || 0;
         }
@@ -1192,13 +1192,13 @@ function hitTest(root, layout, width, height, x, y, opts) {
     for (var i = 0; i < sides.length; ++i)
         if (_inside(ind[sides[i]], x, y))
             return { kind: "edge", side: sides[i], fraction: fraction, rect: sideRect(whole, sides[i], fraction) };
-    var tabH = o.tabHeight || 0;
     for (var k = 0; k < layout.stackIds.length; ++k) {
         var id = layout.stackIds[k], r = layout.rects[id];
         if (!_inside(r, x, y))
             continue;
         // Position inside the stack, and as a fraction of its content area (0..1).
         var lx = x - r.x, ly = y - r.y;
+        var tabH = o.hideSingleTabs && findStack(root, id).panels.length === 1 ? 0 : (o.tabHeight || 0);
         var canTab = o.canTab ? o.canTab(id) : true;
         if (canTab && ly < tabH)
             return { kind: "tab", stackId: id, inTabBar: true, rect: r,

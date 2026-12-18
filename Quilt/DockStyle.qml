@@ -19,6 +19,8 @@ QtObject {
     property real margin: theme.metrics.dockMargin  // space between the panels and the area's edges
     property real radius: -1                        // corner radius of each panel; negative: the theme's
     property real tabHeight: theme.metrics.tabHeight    // height of the tab strip
+    property bool hideSingleTabs: false            // reclaim the strip in one-panel groups
+    property bool allowMaximize: true              // allow a group to cover its neighbours
     property real handleGrabSize: 8                 // grab width of split handles, even when gap is 0
     property real snapDistance: 10                  // a dragged split line snaps onto one this close
     property real dropIndicatorSize: 36             // the "dock at full edge" squares shown while dragging

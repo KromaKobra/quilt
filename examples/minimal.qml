@@ -45,6 +45,13 @@ ApplicationWindow {
         property bool visible: true
     }
 
+    // F6 hides single-panel strips. Group two panels first to try
+    // switching tabs with Tab followed by the arrow keys.
+    Shortcut {
+        sequence: "F6"
+        onActivated: dock.style.hideSingleTabs = !dock.style.hideSingleTabs
+    }
+
     // The docking surface: fills the window and holds every panel.
     DockArea {
         id: dock

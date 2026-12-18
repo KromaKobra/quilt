@@ -78,6 +78,9 @@ Item {
     // The panel the user last clicked in or switched to (any window).
     readonly property var activePanel: manager ? manager.activePanel : null
 
+    // True from split drag activation until release or cancellation.
+    readonly property bool resizing: _resizeState !== null
+
     // Smallest size that fits every docked panel's minimum; bind your
     // window's minimumWidth/minimumHeight to these.
     readonly property real minimumWidth: _minimum.width
@@ -145,7 +148,6 @@ Item {
     property var root: null                     // the layout tree (see LayoutTree.js); null when the area is empty
     property int revision: 0                    // bumped on every layout change
     property string maximizedStackId: ""        // id of the maximized stack, or "" when none is
-    property bool resizing: false               // true while the user drags a split line
     property bool _animate: false               // true for a moment after a change, so stacks animate to their new places
     property int _geometryRevision: 0           // bumped when sizes change without the structure changing (split drags)
     property var _stackItems: ({})              // stackId -> DockStack
@@ -163,7 +165,8 @@ Item {
 
     // The options LayoutTree's layout functions take.
     function _options() {
-        return { gap: style.gap, margin: style.margin, tabHeight: style.tabHeight, constraints: _constraints };
+        return { gap: style.gap, margin: style.margin, tabHeight: style.tabHeight,
+                 hideSingleTabs: style.hideSingleTabs, constraints: _constraints };
     }
 
     // Where everything is: Tree.computeLayout's result for this area's size.
@@ -244,7 +247,9 @@ Item {
         const s = Tree.findStack(root, stackId);
         const p = s ? panel(s.current) : null;
         const surface = (p ? p.theme : theme).palette.surface;
-        return { strip: String(surface), content: String(p ? Qt.tint(surface, p.background) : surface) };
+        const content = String(p ? Qt.tint(surface, p.background) : surface);
+        // With no strip, the content colour reaches the very top.
+        return { strip: style.hideSingleTabs && s && s.panels.length === 1 ? content : String(surface), content: content };
     }
 
     // Rough geometry of a panel, used to size (and, where allowed, place) a
@@ -376,7 +381,6 @@ Item {
             candidates: Tree.snapCandidates(geometry, keys, { gap: style.gap }),
             snapKey: ""
         };
-        resizing = true;
         return true;
     }
 
@@ -412,7 +416,6 @@ Item {
     // The split-line drag ended: tell the manager, so autosave notices.
     function endResize() {
         _resizeState = null;
-        resizing = false;
         if (manager)
             manager.layoutChanged();
     }
@@ -470,6 +473,7 @@ Item {
         _dragOver = true;
         let t = Tree.hitTest(root, geometry, width, height, x, y, {
             tabHeight: style.tabHeight,
+            hideSingleTabs: style.hideSingleTabs,
             indicatorSize: style.dropIndicatorSize,
             indicatorInset: 8,
             edgeFraction: p.areaSize,

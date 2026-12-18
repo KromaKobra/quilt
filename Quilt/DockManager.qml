@@ -272,7 +272,8 @@ QtObject {
         if (!area)
             return;
         const s = Tree.findStackOf(area.root, panelId);
-        area.maximizedStackId = area.maximizedStackId === s.id ? "" : s.id;
+        if (area.style.allowMaximize || area.maximizedStackId === s.id)
+            area.maximizedStackId = area.maximizedStackId === s.id ? "" : s.id;
     }
 
     // Brings a pop-out window to the front (the main window is left alone).

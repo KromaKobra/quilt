@@ -22,6 +22,7 @@ Read-only:
 
 | Property | Type | |
 |---|---|---|
+| `resizing` | `bool` | True during an active split drag. Release or cancellation clears it. |
 | `isMain` | `bool` | This is the main area |
 | `activePanel` | `DockPanel` | Last panel the user interacted with |
 | `minimumWidth`, `minimumHeight` | `real` | Smallest size that fits the docked panels |
@@ -44,6 +45,8 @@ Methods (on any area; they act on the whole docking system):
 | `removePanel(id)` | Close and unregister. Doesn't destroy the panel |
 
 Signal: `layoutChanged()`, emitted on the main area after any change in any window.
+
+Multi-tab strips are a single keyboard stop. Use Left and Right to cycle or Home and End to select the first or last tab.
 
 ## DockPanel (Item)
 
@@ -86,6 +89,8 @@ Set `style.gap`, `style.buttonsOnHover` and other properties on the main
 
 | Property | Default |
 | --- | --- |
+| `hideSingleTabs` | False by default. Hide single-panel strips including plain titles. Content, minimum sizes and drop targets use the whole stack. Supply your own way to reopen closed panels. |
+| `allowMaximize` | True by default. False prevents maximizing a group by button, menu, double-click or method. An already maximized group can still be restored. |
 | `gap`, `margin`, `tabHeight` | Theme metrics `gap`, `dockMargin`, `tabHeight`. At `gap: 0` panels touch, and the theme's `panelDivider` line parts those of the same colour |
 | `radius` | −1 uses the theme radius |
 | `handleGrabSize`, `snapDistance`, `dropIndicatorSize` | 8, 10, 36 px |

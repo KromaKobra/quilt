@@ -133,6 +133,71 @@ Item {
             compare(shape(a.root), "row(tabs[timeline*,outliner],tabs[viewport*,uv],tabs[inspector*,pinned])");
         }
 
+        function test_single_strip_geometry_input_and_focus() {
+            const left = area.panel("outliner");
+            const main = area.panel("viewport");
+            const stack = area._stackItems[stackOf("viewport").id];
+            const bar = area.style.tabHeight;
+            const initial = JSON.stringify(area.saveLayout());
+            const minimum = area.minimumHeight;
+            compare(left.parent.y, bar);
+            area.style.hideSingleTabs = true;
+            compare(left.parent.y, 0);
+            compare(left.height, stackRect("outliner").height);
+            compare(main.parent.y, bar);
+            compare(area.minimumHeight, minimum - bar); // the timeline below the row
+            mouseClick(left, 20, 10, Qt.MiddleButton);
+            verify(left.isOpen);
+            area.style.hideSingleTabs = false;
+            compare(JSON.stringify(area.saveLayout()), initial);
+            compare(left.parent.y, bar);
+            area.style.hideSingleTabs = true;
+            const strip = stack.children.find(c => c.activeFocusOnTab);
+            verify(strip);
+            root.Window.window.requestActivate();
+            tryVerify(() => root.Window.window.active);
+            strip.forceActiveFocus();
+            keyClick(Qt.Key_Right);
+            verify(area.panel("uv").isCurrent);
+            keyClick(Qt.Key_Left);
+            verify(main.isCurrent);
+            verify(strip.activeFocus);
+            area.closePanel("uv");
+            compare(main.parent.y, 0);
+            verify(!strip.visible && !strip.activeFocusOnTab);
+            verify(main.activeFocus);
+            area.openPanel("uv");
+            compare(main.parent.y, bar);
+            verify(strip.visible && strip.activeFocusOnTab);
+        }
+
+        function test_hidden_strip_is_a_split_target() {
+            area.style.hideSingleTabs = true;
+            const r = stackRect("outliner");
+            const m = area.manager;
+            m.beginDrag(area.panel("uv"), area);
+            area.dragMoved(r.x + r.width / 2, r.y + 8);
+            compare(area._target.kind, "split");
+            compare(area._target.side, "top");
+            area.style.hideSingleTabs = false;
+            area.dragMoved(r.x + r.width / 2, r.y + 8);
+            compare(area._target.kind, "tab");
+            verify(area._target.inTabBar);
+            m.cancelDrop();
+            m.finishDrag(Qt.IgnoreAction);
+        }
+
+        function test_maximize_can_be_disabled_without_disabling_resize() {
+            area.style.allowMaximize = false;
+            area.toggleMaximized("viewport");
+            compare(area.geometry.stackIds.length, 4);
+            const h = area.geometry.handles[area.root.children[0].id + ":0"];
+            verify(area.beginResize(h.x + h.width / 2, h.y + 40, false));
+            verify(area.resizing);
+            area.endResize();
+            verify(!area.resizing);
+        }
+
         // ---- interaction -----------------------------------------------------
 
         function test_clicking_a_tab_makes_it_current() {
