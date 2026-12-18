@@ -33,7 +33,10 @@ ApplicationWindow {
     minimumHeight: Math.max(120, area.minimumHeight)
     // The window title: the titles of the visible tabs, joined with " · ".
     title: area.title
-    color: window.theme.palette.canvas
+    // See-through when frameless, as Quilt's ApplicationWindow is, so that a
+    // TitleBar can round the corners; the background fills it.
+    color: window.flags & Qt.FramelessWindowHint ? "transparent" : window.theme.palette.canvas
+    background: Rectangle { color: window.theme.palette.canvas }
 
     // A pop-out draws in the main area's theme, ThemeScope included: a
     // window has no enclosing scope of its own.

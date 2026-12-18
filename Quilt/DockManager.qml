@@ -38,8 +38,12 @@ QtObject {
     property var activePanel: null     // last panel the user interacted with
 
     // The panel being dragged, or null. Only one platform drag can run at a
-    // time, so a non-null value also identifies the drag as ours.
+    // time, so a non-null value also identifies the drag as ours. When a tab
+    // group is dragged by its header, this is its visible tab.
     property var dragPanel: null
+    // The ids of every panel the drag moves, in tab order: dragPanel's, and for
+    // a group its other unlocked tabs' (see DockStack.groupIds).
+    property var dragIds: []
 
     // Emitted after any change to any area's layout.
     signal layoutChanged()
@@ -204,40 +208,62 @@ QtObject {
 
     // Moves a panel into its own window. Returns the window's DockArea.
     function popOut(panelId) {
-        const p = panel(panelId);
-        if (!canFloat(p))
+        return popOutPanels([panelId], panelId);
+    }
+
+    // Moves panels of one tab group into a window of their own, still one
+    // group, with `current` showing. Returns the window's DockArea, or null
+    // (and moves nothing) if one of them can't float.
+    function popOutPanels(ids, current) {
+        if (!ids.every(id => canFloat(panel(id))))
             return null;
-        const src = areaOf(panelId);
-        // A panel already alone in a pop-out is "popped out" already: just raise it.
-        if (src && !src.isMain && Tree.panelIds(src.root).length === 1) {
+        const src = areaOf(current);
+        // Already alone in a pop-out is "popped out" already: just raise it.
+        if (src && !src.isMain && Tree.panelIds(src.root).length === ids.length) {
             raiseArea(src);
             return src;
         }
-        // Open the new window where the panel was, about the same size.
-        const win = createWindow(src ? src.panelGeometry(panelId) : null);
+        // Open the new window where the panels were, about the same size.
+        const win = createWindow(src ? src.panelGeometry(current) : null);
         if (!win)
             return null;
         if (src)
-            src.mutate(root => Tree.removePanel(root, panelId));
-        // The new window's area starts with a tree of one stack: this panel.
-        win.dockArea.mutate(() => Tree.makeStack([panelId], panelId, 1));
-        activePanel = p;
+            src.mutate(root => _without(root, ids));
+        // The new window's area starts with a tree of one stack: these panels.
+        win.dockArea.mutate(() => Tree.makeStack(ids, current, 1));
+        activePanel = panel(current);
         return win.dockArea;
     }
 
     // Moves a panel onto a drop target (see LayoutTree.applyDrop) in `area`.
     function movePanel(panelId, area, target) {
-        const p = panel(panelId);
+        movePanels([panelId], panelId, area, target);
+    }
+
+    // Moves panels of one tab group onto a drop target together, with
+    // `current` showing.
+    function movePanels(ids, current, area, target) {
         // Refuse unknown panels and areas, and non-floatable panels in pop-outs.
-        if (!p || areas.indexOf(area) < 0 || (!area.isMain && !p.floatable))
+        if (areas.indexOf(area) < 0 || !ids.every(id => canEnter(id, area)))
             return;
-        const src = areaOf(panelId);
-        // Moving between areas: take it out of the old area first.
+        const src = areaOf(current);
+        // Moving between areas: take them out of the old area first.
         if (src && src !== area)
-            src.mutate(root => Tree.removePanel(root, panelId));
-        area.mutate(root => Tree.applyDrop(root, panelId, target, canShare));
-        activePanel = p;
+            src.mutate(root => _without(root, ids));
+        area.mutate(root => Tree.applyDrop(root, ids, target, canShare, current));
+        activePanel = panel(current);
         raiseArea(area);
+    }
+
+    // Whether a panel may be docked in `area`: in a pop-out, only a floatable one.
+    function canEnter(panelId, area) {
+        const p = panel(panelId);
+        return !!p && (area.isMain || p.floatable);
+    }
+
+    // The tree without these panels.
+    function _without(root, ids) {
+        return ids.reduce((tree, id) => Tree.removePanel(tree, id), root);
     }
 
     // Maximizing is a per-area display flag: the tree itself doesn't change.
@@ -365,12 +391,15 @@ QtObject {
     //  Drag session. A drag is one platform drag-and-drop operation, started
     //  by DockArea.startDrag; every DockArea's DropArea reports into it.
     //
-    //  The manager collects, during the drag: the panel (dragPanel), the last
-    //  place the pointer was seen (_track) and the accepted drop (_drop). Only
-    //  when the platform says the drag is over (finishDrag) does it act.
+    //  The manager collects, during the drag: the panels (dragPanel, dragIds),
+    //  the last place the pointer was seen (_track) and the accepted drop
+    //  (_drop). Only when the platform says the drag is over (finishDrag) does
+    //  it act.
 
-    function beginDrag(p, sourceArea) {
-        console.debug(_log, "begin", p.panelId, "from", sourceArea.isMain ? "main window" : "pop-out");
+    // `ids` (default: p alone) are the panels that move, p among them.
+    function beginDrag(p, sourceArea, ids) {
+        dragIds = ids || [p.panelId];
+        console.debug(_log, "begin", dragIds.join(", "), "from", sourceArea.isMain ? "main window" : "pop-out");
         dragPanel = p;
         _drop = null;
         _track = null;
@@ -400,19 +429,20 @@ QtObject {
     // afterwards, from the event loop, never inside the drag loop itself.
     function finishDrag(dropAction) {
         // The debug log line: the decision and where the pointer was last seen.
-        const p = dragPanel, drop = _drop, track = _track;
+        const p = dragPanel, ids = dragIds, drop = _drop, track = _track;
         console.debug(_log, "finished, action", dropAction, "last seen",
                       track ? Math.round(track.x) + "," + Math.round(track.y) + " in " + track.window.width + "x" + track.window.height : "nowhere",
                       "->", drop && drop.area ? "move" : (!drop && dropAction === Qt.IgnoreAction && _leftWindow(track) ? "tear off" : "cancel"));
         dragPanel = null;
+        dragIds = [];
         _drop = null;
         _track = null;
         areas.forEach(a => a.clearDragState());
         if (!p)
             return;
         if (drop && drop.area) {
-            // A drop was accepted: move the panel there, once the drag loop has finished.
-            Qt.callLater(() => movePanel(p.panelId, drop.area, drop.target));
+            // A drop was accepted: move the panels there, once the drag loop has finished.
+            Qt.callLater(() => movePanels(ids, p.panelId, drop.area, drop.target));
             return;
         }
         // No window accepted the drop. Released outside every window means
@@ -420,7 +450,7 @@ QtObject {
         // platform reports both the same way, so look at where the cursor
         // was last seen: near a window border means it left.
         if (!drop && dropAction === Qt.IgnoreAction && _leftWindow(track))
-            Qt.callLater(() => popOut(p.panelId));
+            Qt.callLater(() => popOutPanels(ids, p.panelId));
     }
 
     // Whether the last seen position was within 48 px of the window's border,

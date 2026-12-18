@@ -55,6 +55,15 @@ Any child can carry `size`, its fraction of the parent. Children without one sha
 
 Panels missing from `defaultLayout` are still placed by their hints, unless `openOnStart: false`.
 
+## Moving panels
+
+Drag a tab to move that panel. Drag the empty header to the right of the tabs
+to move the whole group; it stays one group wherever it lands.
+
+Set `movable: false` to lock a panel in place. A group drag leaves locked tabs
+behind, and can't start while the tab in view is locked. A group that includes
+a `floatable: false` panel can't leave the main window.
+
 ## Pop-out windows
 
 - The new window is a full dock host, so other panels can be docked into it.

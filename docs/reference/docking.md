@@ -86,7 +86,7 @@ Set `style.gap`, `style.buttonsOnHover` and other properties on the main
 
 | Property | Default |
 | --- | --- |
-| `gap`, `margin`, `tabHeight` | Theme metrics `gap`, `dockMargin`, `tabHeight` |
+| `gap`, `margin`, `tabHeight` | Theme metrics `gap`, `dockMargin`, `tabHeight`. At `gap: 0` panels touch, and the theme's `panelDivider` line parts those of the same colour |
 | `radius` | −1 uses the theme radius |
 | `handleGrabSize`, `snapDistance`, `dropIndicatorSize` | 8, 10, 36 px |
 | `animationDuration`, `easing` | Theme motion `durationLayout`, `easing` |

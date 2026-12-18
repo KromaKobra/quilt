@@ -110,7 +110,7 @@ Item {
             compare(shape(area.root),
                     "column(row(tabs[outliner*],tabs[viewport*,uv],tabs[inspector*,pinned]),tabs[timeline*])");
             const r = stackRect("outliner");
-            compare(r.width, Math.round(0.2 * (1200 - 2 * 4)));
+            compare(r.width, Math.round(0.2 * (1200 - 2 * area.style.gap)));
             verify(!area.panel("hidden").isOpen);
         }
 
@@ -281,6 +281,118 @@ Item {
         function test_unmovable_panel_cannot_start_a_drag() {
             area.startDrag(area.panel("pinned"), "", Qt.point(0, 0));
             compare(area.manager.dragPanel, null);
+        }
+
+        // ---- dragging a tab group by its header --------------------------------
+
+        function stackItem(panelId) {
+            return area._stackItems[stackOf(panelId).id];
+        }
+
+        function dragGroupTo(panelId, targetArea, x, y) {
+            const m = area.manager;
+            m.beginDrag(area.panel(panelId), area, stackItem(panelId).groupIds());
+            targetArea.dragMoved(x, y);
+            const ok = targetArea.dropped();
+            m.finishDrag(ok ? Qt.MoveAction : Qt.IgnoreAction);
+            return ok;
+        }
+
+        function test_header_drag_moves_the_whole_group() {
+            area.setCurrent("uv");
+            const r = stackRect("timeline");
+            verify(dragGroupTo("uv", area, r.x + r.width - 10, r.y + r.height / 2));
+            tryVerify(() => shape(area.root) === "column(row(tabs[outliner*],tabs[inspector*,pinned]),row(tabs[timeline*],tabs[viewport,uv*]))");
+            compare(area.activePanel, area.panel("uv"));
+        }
+
+        function test_header_drag_leaves_locked_tabs_behind() {
+            area.manager.movePanel("hidden", area, { kind: "tab", stackId: stackOf("pinned").id, index: -1 });
+            area.openPanel("inspector");
+            compare(stackOf("pinned").panels, ["inspector", "pinned", "hidden"]);
+            compare(stackItem("pinned").groupIds(), ["inspector", "hidden"]);
+            const r = stackRect("outliner");
+            verify(dragGroupTo("inspector", area, r.x + r.width / 2, r.y + r.height / 2));
+            tryCompare(stackOf("outliner"), "panels", ["outliner", "inspector", "hidden"]);
+            compare(stackOf("outliner").current, "inspector");
+            compare(stackOf("pinned").panels, ["pinned"]);
+        }
+
+        function test_header_drag_needs_an_unlocked_tab_in_view() {
+            area.openPanel("inspector");
+            verify(stackItem("pinned").canDragGroup);
+            area.openPanel("pinned");
+            verify(!stackItem("pinned").canDragGroup);
+            area.startDrag(area.panel("pinned"), "", Qt.point(0, 0), ["inspector"]);
+            compare(area.manager.dragPanel, null);
+        }
+
+        function test_header_is_the_room_right_of_the_tabs() {
+            const s = stackItem("viewport");
+            const grip = findChild(s, "groupGrip");
+            verify(grip.visible);
+            compare(grip.mapToItem(s, 0, 0).x, s.tabInsertX(2));    // starts where the last tab ends
+            verify(grip.width > 100);
+        }
+
+        function test_group_tears_off_into_one_window() {
+            const m = area.manager;
+            m.beginDrag(area.panel("viewport"), area, stackItem("viewport").groupIds());
+            area.dragMoved(600, 400);
+            m.trackDrag(root.Window.window, 3, 400);
+            area.clearDragState();
+            m.finishDrag(Qt.IgnoreAction);
+            tryVerify(() => m.windows.length === 1);
+            compare(shape(m.windows[0].dockArea.root), "tabs[viewport*,uv]");
+            verify(area.panel("uv").isPoppedOut);
+        }
+
+        function test_group_with_a_non_floatable_panel_stays_in_the_main_window() {
+            const popArea = area.popOut("timeline");
+            area.panel("uv").floatable = false;
+            const before = shape(area.root);
+            verify(!dragGroupTo("viewport", popArea, popArea.width / 2, popArea.height / 2));
+            wait(20);
+            compare(shape(area.root), before);
+            compare(area.manager.popOutPanels(["viewport", "uv"], "viewport"), null);
+            compare(area.manager.windows.length, 1);
+        }
+
+        // ---- flush panels ------------------------------------------------------
+
+        function dividers(panelId) {
+            return stackItem(panelId).children.filter(c => c.kind === Part.PanelDivider && c.visible);
+        }
+
+        function test_touching_panels_are_parted_by_a_line() {
+            area.style.gap = 0;
+            const left = stackRect("outliner"), right = stackRect("viewport");
+            compare(left.x + left.width, right.x);      // nothing between them
+            compare(dividers("outliner").length, 0);    // at the area's top left corner
+            compare(dividers("viewport").length, 1);    // on its left
+            compare(dividers("viewport")[0].width, 1);
+            compare(dividers("viewport")[0].height, right.height);
+            compare(dividers("timeline").length, 3);    // under each of the three above
+            area.toggleMaximized("viewport");
+            compare(dividers("viewport").length, 0);
+            area.toggleMaximized("viewport");
+            area.style.gap = 6;
+            compare(dividers("viewport").length, 0);
+        }
+
+        function test_no_line_between_panels_of_different_colours() {
+            area.style.gap = 0;
+            area.panel("viewport").background = "#123456";
+            compare(dividers("viewport").length, 1);
+            compare(dividers("viewport")[0].height, area.style.tabHeight);  // the tab strips still match
+            compare(dividers("timeline").length, 2);    // not under the viewport
+            // It follows the tab in view.
+            area.openPanel("uv");
+            compare(dividers("viewport")[0].height, stackRect("viewport").height);
+            compare(dividers("timeline").length, 3);
+            // A see-through background shows the panel's own colour.
+            area.panel("uv").background = "transparent";
+            compare(dividers("timeline").length, 3);
         }
 
         // ---- pop-out windows -------------------------------------------------

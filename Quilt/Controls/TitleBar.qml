@@ -229,9 +229,15 @@ Item {
         z: 100000
         visible: bar.frameless && !bar.maximized
 
+        // The window's corner radius: the theme's, if the window is see-through
+        // behind its content (its `color`); in an opaque one, cut-off corners
+        // would be black.
+        readonly property real radius: !!bar.window && bar.window.color.a === 0 ? bar.theme.metrics.windowRadius : 0
+
         // The frameless window's 1 px outline.
         Rectangle {
             anchors.fill: parent
+            radius: frame.radius
             color: "transparent"
             border.width: 1
             border.color: bar.theme.palette.border
@@ -261,5 +267,15 @@ Item {
         Grip { edges: Qt.RightEdge | Qt.TopEdge; x: frame.width - frame.c; width: frame.c; height: frame.c }
         Grip { edges: Qt.LeftEdge | Qt.BottomEdge; y: frame.height - frame.c; width: frame.c; height: frame.c }
         Grip { edges: Qt.RightEdge | Qt.BottomEdge; x: frame.width - frame.c; y: frame.height - frame.c; width: frame.c; height: frame.c }
+    }
+
+    // Rounds the window off, popups included: Qt's popup layer is at z 1000001.
+    WindowCorners {
+        objectName: "windowCorners"
+        parent: bar.Window.contentItem
+        anchors.fill: parent
+        z: 2000000
+        visible: frame.visible
+        radius: frame.radius
     }
 }

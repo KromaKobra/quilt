@@ -210,6 +210,7 @@ class QuiltMetrics : public QObject
     Q_PROPERTY(qreal radius MEMBER m_radius NOTIFY changed)                // panels and popups
     Q_PROPERTY(qreal controlRadius MEMBER m_controlRadius NOTIFY changed)
     Q_PROPERTY(qreal innerRadius MEMBER m_innerRadius NOTIFY changed)      // a segment, a swatch, a checkbox
+    Q_PROPERTY(qreal windowRadius MEMBER m_windowRadius NOTIFY changed)    // a frameless window's corners
     Q_PROPERTY(qreal focusWidth MEMBER m_focusWidth NOTIFY changed)
     Q_PROPERTY(qreal focusOffset MEMBER m_focusOffset NOTIFY changed)      // the focus ring's distance outside a control
     Q_PROPERTY(qreal outlineWidth MEMBER m_outlineWidth NOTIFY changed)    // panelOutline, a frameless window's edge
@@ -251,6 +252,7 @@ private:
     qreal m_radius = 8;
     qreal m_controlRadius = 4;
     qreal m_innerRadius = 3;
+    qreal m_windowRadius = 0;
     qreal m_focusWidth = 1.5;
     qreal m_focusOffset = 1;
     qreal m_outlineWidth = 1;

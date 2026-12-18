@@ -36,7 +36,8 @@ Item {
     property bool openOnStart: true             // false: registered, but closed until open() is called
 
     // Restrictions. The defaults allow everything.
-    property bool movable: true                 // can be dragged to a new place
+    property bool movable: true                 // can be dragged to a new place; false locks it there,
+                                                // also when its tab group is dragged
     property bool floatable: true               // can live in a pop-out window
     property bool closable: true                // shows a close button
     property bool tabbable: true                // can share a tab group; false gives it its
@@ -48,7 +49,10 @@ Item {
     property real maximumWidth: Number.POSITIVE_INFINITY
     property real maximumHeight: Number.POSITIVE_INFINITY
 
-    // Fill behind the content. Set "transparent" to let whatever is behind
+    // Fill behind the content: a colour, or better a palette role, so that it
+    // follows the theme: `background: Theme.palette.well`. The tab strip keeps
+    // the theme's panel colour; to change both, override `surface` with a
+    // ThemeScope on the panel. Set "transparent" to let whatever is behind
     // the dock area show through.
     // The theme's panel colour unless set; the panel keeps the theme's shape
     // and shadow either way.

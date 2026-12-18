@@ -365,6 +365,28 @@ Item {
             tryVerify(() => !frame.visible);    // nothing to resize when maximized
         }
 
+        function test_frameless_window_has_rounded_corners() {
+            const win = openWindow({ frameless: true });
+            const corners = find(win.bar.Window.contentItem, i => i.objectName === "windowCorners");
+            verify(corners);
+            verify(corners.visible);
+            compare(corners.radius, quilt.metrics.windowRadius);
+            verify(corners.radius > 0);
+            win.showMaximized();
+            tryVerify(() => !corners.visible);
+            win.showNormal();
+            tryVerify(() => corners.visible);
+            // An opaque window can't show what is behind its corners.
+            win.color = "black";
+            compare(corners.radius, 0);
+        }
+
+        function test_window_with_the_system_frame_is_not_rounded() {
+            const win = openWindow();
+            const corners = find(win.bar.Window.contentItem, i => i.objectName === "windowCorners");
+            verify(!corners.visible);
+        }
+
         function test_application_window_carries_the_theme() {
             const win = openWindow();
             compare(win.color, Theme.palette.canvas);

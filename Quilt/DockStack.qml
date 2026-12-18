@@ -17,6 +17,7 @@ import Quilt.Style
 //
 //     ┌─ strip (style.tabHeight tall) ──────────────────────────────┐
 //     │ [Tab A] [Tab B]  ← tabScroll/tabRow     ⧉ □   ← buttons      │
+//     │                 ^^^^^^^^^^ groupGrip: drags all the tabs     │
 //     ├──────────────────────────────────────────────────────────────┤
 //     │ host: the current panel is parented in here                  │
 //     └──────────────────────────────────────────────────────────────┘
@@ -115,11 +116,24 @@ Item {
             tabScroll.contentX = t.x + t.width - tabScroll.width;
     }
 
+    // Dragging the header moves the group, unless the tab in view is locked
+    // (DockPanel.movable: false).
+    readonly property bool canDragGroup: !!currentPanel && currentPanel.movable
+
+    // The tabs that move then: all but the locked ones, which stay behind.
+    function groupIds() {
+        return panelIds.filter(id => {
+            const p = manager.panel(id);
+            return !!p && p.movable;
+        });
+    }
+
     // Snapshot the content as the drag image, then run the platform drag.
-    // `handler` is the DragHandler that started it. The snapshot is taken
+    // `handler` is the DragHandler that started it; `ids` are the panels to
+    // move, when that is more than `p`. The snapshot is taken
     // asynchronously (grabToImage calls back when ready); if the user let go in
     // the meantime (handler no longer active), no drag is started.
-    function beginTabDrag(p, handler) {
+    function beginTabDrag(p, handler, ids) {
         if (!p || !p.movable || !manager || manager.dragPanel)
             return;
         // Scale the snapshot down to at most 240 x 180 (KWin refuses drag images
@@ -129,15 +143,15 @@ Item {
                              Math.max(1, Math.round(host.height * scale)));
         const started = host.grabToImage(result => {
             if (handler.active)
-                runDrag(p, result.url);
+                runDrag(p, result.url, ids);
         }, size);
         if (!started)
-            runDrag(p, "");
+            runDrag(p, "", ids);
     }
 
     // Starts the platform drag; area.startDrag() returns when it is over.
-    function runDrag(p, imageUrl) {
-        area.startDrag(p, imageUrl, Qt.point(12, 12));
+    function runDrag(p, imageUrl, ids) {
+        area.startDrag(p, imageUrl, Qt.point(12, 12), ids);
         // The platform drag consumed the release; briefly disable the tab
         // drag handlers so they don't stay stuck in the active state.
         // Setting this true then false disables and re-enables every tab's
@@ -368,6 +382,28 @@ Item {
             }
         }
 
+        // The empty header to the right of the tabs: dragging it moves the whole
+        // group (see canDragGroup and groupIds).
+        Item {
+            id: groupGrip
+            objectName: "groupGrip"
+            anchors {
+                left: tabScroll.left
+                leftMargin: Math.min(tabRow.width, tabScroll.width)
+                right: tabScroll.right
+                top: parent.top
+                bottom: parent.bottom
+            }
+            visible: !stack.solo
+
+            DragHandler {
+                id: groupDrag
+                target: null
+                enabled: stack.canDragGroup && !stack._resetDrag
+                onActiveChanged: if (active) stack.beginTabDrag(stack.currentPanel, groupDrag, stack.groupIds())
+            }
+        }
+
         // Title bar of a solo (non-tabbable) panel: same gestures as a tab,
         // but there is nothing to select, so no underline.
         Item {
@@ -511,6 +547,28 @@ Item {
                 PathLine { x: 0; y: cap.r }
                 PathLine { x: 0; y: 0 }
             }
+        }
+    }
+
+    // Where this stack touches the one to its left or above (a theme with no
+    // gap) and both are the same colour, a line parts them (Part.PanelDivider).
+    // It is drawn over the panel, so it takes no room; a theme that doesn't
+    // style the part has no line.
+    readonly property var dividers: area.dividers(stackId, area.revision)
+    Repeater {
+        // The number of lines, not the lines themselves: dragging a split line
+        // moves them, and this way they aren't created again at every step.
+        model: stack.dividers.length
+        delegate: Part {
+            required property int index
+            // (Empty for a moment when there are fewer lines than before.)
+            readonly property var line: stack.dividers[index] || ({ x: 0, y: 0, width: 0, height: 0 })
+            x: line.x
+            y: line.y
+            width: line.width
+            height: line.height
+            kind: Part.PanelDivider
+            theme: stack.area.theme
         }
     }
 

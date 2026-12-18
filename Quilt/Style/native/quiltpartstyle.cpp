@@ -193,6 +193,7 @@ QuiltPartStyle *QuiltLook::own(int kind) const
     switch (kind) {
     case K::Canvas: return m_canvas;
     case K::Panel: return m_panel;
+    case K::PanelDivider: return m_panelDivider;
     case K::TabStrip: return m_tabStrip;
     case K::Tab: return m_tab;
     case K::TitleBar: return m_titleBar;

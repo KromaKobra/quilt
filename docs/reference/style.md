@@ -40,13 +40,13 @@
 
 Functions: `alpha(color, a)`, `mix(a, b, t)`, `stepFactor(modifiers)`.
 
-What the instance's groups hold, with the Quilt theme's values (its type, metrics and motion are also the defaults of a `ThemeSpec` that sets none; a palette has no defaults):
+What the instance's groups hold. The type, metrics and motion values are the defaults of a `ThemeSpec` that sets none; the Quilt theme uses them all but `gap` (0) and `windowRadius` (10). A palette has no defaults, so its values are the Quilt theme's:
 
 | Group | Members |
 |---|---|
 | `palette` | `canvas` (`#0e0f12` dark, `#e4e6ea` light), `surface` (`#1a1c20`, `#fafafb`), `raised`, `control`, `controlHover`, `controlFill`, `border`, `controlBorder` (transparent: set it for an outline on every control), `panelOutline`, `shadow`, `well`, `highlight`, `lowlight`, `text` (`#e4e6ea`, `#1b1d21`), `textSecondary`, `textTertiary`, `accent` (`#4c8dff`, `#2a66dd`), `accent2`, `accentInk`, `driven`, `error`, `warning`, `danger`, `dangerInk`, `selection`, `textSelection`, `rowHover`, `focus`, `fillInk`, `dark`. |
 | `type` | `fontFamily` (the application font), `fontFamilyTitle`, `fontFamilyValue`, `fontSize` 12, `fontSizeSmall` 11, `fontSizeTitle`, `fontWeight` normal, `fontWeightStrong` medium, `titleCapitalization`, `titleLetterSpacing`, `textRenderType` native, `iconStrokeWidth` 1.3, `iconCap` round, `iconJoin`, `icons` |
-| `metrics` | `controlHeight` 24, `rowHeight` 28, `tabHeight` 32, `titleBarHeight` 36, `gap` 6, `dockMargin` 0, `panelPadding` 12, `gutter` 16, `controlPadding` 8, `glyphSize` 12, `radius` 8, `controlRadius` 4, `innerRadius` 3, `focusWidth` 1.5, `focusOffset` 1, `outlineWidth` 1, `paintOverflow` 12, `trackThickness` 4, `thumbSize` 12, `switchWidth` 26, `switchHeight` 14, `checkSize` 14, `knobSize` 32, `dialStroke` 3 |
+| `metrics` | `controlHeight` 24, `rowHeight` 28, `tabHeight` 32, `titleBarHeight` 36, `gap` 6, `dockMargin` 0, `panelPadding` 12, `gutter` 16, `controlPadding` 8, `glyphSize` 12, `radius` 8, `controlRadius` 4, `innerRadius` 3, `windowRadius` 0 (a frameless window's corners), `focusWidth` 1.5, `focusOffset` 1, `outlineWidth` 1, `paintOverflow` 12, `trackThickness` 4, `thumbSize` 12, `switchWidth` 26, `switchHeight` 14, `checkSize` 14, `knobSize` 32, `dialStroke` 3 |
 | `motion` | `durationFast` 80, `duration` 120, `durationLayout` 160 ms (0 with motion reduced), `easing` OutCubic, `springFrequency` 0 (no spring), `springDamping` 1, `pressTravel` 0, `hoverReveal` true, `hoverFadeIn`, `caretStyle`, `knobDrag`, `drawIn` |
 
 ## Colours: one palette per mode
@@ -140,6 +140,7 @@ Every themed surface in Quilt is a `Part` of one of these kinds; the Look proper
 |---|---|---|
 | `canvas` | Behind everything in a window | |
 | `panel` | A docked panel, tab strip included | focused: it holds the focus |
+| `panelDivider` | The 1 px line where panels of the same colour touch (`gap: 0`) | |
 | `tabStrip` | A panel's tab strip, over the panel | focused |
 | `tab` | One tab | checked: current; focused: current in the active panel; hovered |
 | `titleBar` | A frameless window's title bar | focused: the window is active |

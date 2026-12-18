@@ -66,7 +66,7 @@ class QuiltPart : public QuiltBox
 public:
     // Every kind of part; the Look property of the same name styles it.
     enum Kind {
-        Canvas, Panel, TabStrip, Tab, TitleBar, SplitHandle, DropIndicator, Overlay,
+        Canvas, Panel, PanelDivider, TabStrip, Tab, TitleBar, SplitHandle, DropIndicator, Overlay,
         Popup, ToolTip, Item,
         Field, FieldLevel, Button, PrimaryButton, ToolButton, StepButton, SegmentTrack, Segment,
         CheckBox, CheckMark, SwitchTrack, SwitchThumb, SliderTrack, SliderFill, SliderThumb,

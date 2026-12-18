@@ -231,6 +231,22 @@ Item {
         return s ? { panels: s.panels.slice(), current: s.current } : null;
     }
 
+    // The lines a stack draws where it touches the ones to its left and above
+    // (see LayoutTree.dividers). `rev` is unused, as in stackInfo().
+    function dividers(stackId, rev) {
+        return Tree.dividers(geometry, stackId, style.tabHeight, _stackColors);
+    }
+
+    // The colours a stack shows, for dividers(): its tab strip is the panel
+    // colour of its current panel's theme, and the content below it that
+    // panel's own `background` over it (Qt.tint allows for a see-through one).
+    function _stackColors(stackId) {
+        const s = Tree.findStack(root, stackId);
+        const p = s ? panel(s.current) : null;
+        const surface = (p ? p.theme : theme).palette.surface;
+        return { strip: String(surface), content: String(p ? Qt.tint(surface, p.background) : surface) };
+    }
+
     // Rough geometry of a panel, used to size (and, where allowed, place) a
     // pop-out window where the panel was.
     function panelGeometry(panelId) {
@@ -414,11 +430,12 @@ Item {
     // ---- drag and drop ----
 
     // Starts the platform drag for a panel; returns when the drag is over.
+    // `ids` (default: the panel alone) are the panels that move with it.
     // Ignore if there is no panel, it can't move, or a drag is already running.
-    function startDrag(p, imageUrl, hotSpot) {
+    function startDrag(p, imageUrl, hotSpot, ids) {
         if (!manager || !p || !p.movable || manager.dragPanel)
             return;
-        manager.beginDrag(p, area);
+        manager.beginDrag(p, area, ids);
         // What the drag carries: the panel's id, under a Quilt-specific type, so
         // only Quilt's DropAreas (keys: [...]) react to it.
         dragProxy.Drag.mimeData = { "application/x-quilt-panel": p.panelId };
@@ -442,6 +459,7 @@ Item {
         const p = manager ? manager.dragPanel : null;
         if (!p)
             return;
+        const ids = manager.dragIds;
         // Tell the manager where the pointer was last seen, in window coordinates;
         // on release it uses this to tell "dropped outside" from "cancelled".
         const w = Window.window;
@@ -456,13 +474,13 @@ Item {
             indicatorInset: 8,
             edgeFraction: p.areaSize,
             tabIndexAt: (id, lx) => _stackItems[id] ? _stackItems[id].tabIndexAt(lx) : -1,
-            canTab: id => Tree.canJoin(Tree.findStack(root, id), p.panelId, manager.canShare)
+            canTab: id => ids.every(pid => Tree.canJoin(Tree.findStack(root, id), pid, manager.canShare))
         });
         if (t === null)
             return;                             // over a gap: keep the current target
         // A non-floatable panel can't land in a pop-out window, and a drop that
         // would change nothing shows no target.
-        if ((!isMain && !p.floatable) || Tree.isNoop(root, p.panelId, t))
+        if (!ids.every(pid => manager.canEnter(pid, area)) || Tree.isNoop(root, ids, t))
             t = null;
         _target = t;
     }

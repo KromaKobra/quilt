@@ -248,6 +248,7 @@ class QuiltLook : public QObject
     // Window and docking chrome
     Q_PROPERTY(QuiltPartStyle *canvas MEMBER m_canvas NOTIFY changed)               // behind everything in a window
     Q_PROPERTY(QuiltPartStyle *panel MEMBER m_panel NOTIFY changed)                 // a docked panel, tab strip included
+    Q_PROPERTY(QuiltPartStyle *panelDivider MEMBER m_panelDivider NOTIFY changed)   // the line between panels that touch (gap 0)
     Q_PROPERTY(QuiltPartStyle *tabStrip MEMBER m_tabStrip NOTIFY changed)           // a panel's tab strip, over the panel
     Q_PROPERTY(QuiltPartStyle *tab MEMBER m_tab NOTIFY changed)                     // one tab; checked: current, focused: its panel is active
     Q_PROPERTY(QuiltPartStyle *titleBar MEMBER m_titleBar NOTIFY changed)           // a frameless window's title bar
@@ -320,7 +321,7 @@ private:
     bool m_dark = false;
     QList<QObject *> m_data;
 
-    QuiltPartStyle *m_canvas = nullptr, *m_panel = nullptr, *m_tabStrip = nullptr, *m_tab = nullptr;
+    QuiltPartStyle *m_canvas = nullptr, *m_panel = nullptr, *m_panelDivider = nullptr, *m_tabStrip = nullptr, *m_tab = nullptr;
     QuiltPartStyle *m_titleBar = nullptr, *m_splitHandle = nullptr, *m_dropIndicator = nullptr, *m_overlay = nullptr;
     QuiltPartStyle *m_popup = nullptr, *m_toolTip = nullptr, *m_item = nullptr;
     QuiltPartStyle *m_field = nullptr, *m_fieldLevel = nullptr, *m_button = nullptr, *m_primaryButton = nullptr;

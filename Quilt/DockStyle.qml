@@ -8,14 +8,14 @@ import Quilt.Style
 // the main area's style.
 //
 // Colours and fonts are not here: docking draws with the theme's parts
-// (Part.Panel, Tab, TabStrip, Canvas, DropIndicator, SplitHandle). To
-// change them, put a ThemeScope on the area or on one panel.
+// (Part.Panel, PanelDivider, Tab, TabStrip, Canvas, DropIndicator,
+// SplitHandle). To change them, put a ThemeScope on the area or on one panel.
 QtObject {
     // The theme the defaults come from; the DockArea sets it to its own.
     property ThemeInstance theme: Theme.instance
 
     // Metrics
-    property real gap: theme.metrics.gap            // space between panels (0 for a seamless look)
+    property real gap: theme.metrics.gap            // space between panels; at 0 they touch, and the theme's panelDivider parts those of the same colour
     property real margin: theme.metrics.dockMargin  // space between the panels and the area's edges
     property real radius: -1                        // corner radius of each panel; negative: the theme's
     property real tabHeight: theme.metrics.tabHeight    // height of the tab strip

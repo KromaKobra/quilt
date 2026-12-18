@@ -28,13 +28,14 @@ qt_add_qml_module(quiltstyle
         native/quiltmaterial.h
         native/quiltboxpaint.h
         native/quiltbox.h native/quiltbox.cpp
+        native/quiltcorners.h native/quiltcorners.cpp
         native/quilttokens.h native/quilttokens.cpp
         native/quiltpartstyle.h native/quiltpartstyle.cpp
         native/quilttheme.h native/quilttheme.cpp
         native/quiltpart.h native/quiltpart.cpp
 )
 
-# The Box shader, compiled for every graphics API Qt Quick runs on. BATCHABLE
+# The Box and WindowCorners shaders, compiled for every graphics API Qt Quick runs on. BATCHABLE
 # adds the vertex shader variant the scene graph needs to merge boxes into
 # one draw call; `flat` and tanh() need GLSL 1.30 (ES 3.0) or later.
 qt_add_shaders(quiltstyle "quiltstyle_shaders"
@@ -44,6 +45,8 @@ qt_add_shaders(quiltstyle "quiltstyle_shaders"
     FILES
         native/shaders/box.vert
         native/shaders/box.frag
+        native/shaders/corners.vert
+        native/shaders/corners.frag
 )
 
 target_link_libraries(quiltstyle PRIVATE Qt6::Quick Qt6::QuickControls2)

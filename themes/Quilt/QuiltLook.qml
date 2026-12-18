@@ -29,9 +29,15 @@ Look {
     // --- Window and docking chrome -------------------------------------------
 
     canvas: PartStyle { rest.fill: look.palette.canvas }
+    // Square, so panels sit flush. Popups keep the theme's `metrics.radius`.
     panel: PartStyle {
+        radius: 0
         rest { fill: look.palette.surface; border: look.palette.panelOutline; borderWidth: look.metrics.outlineWidth }
     }
+    // The line where two panels of the same colour touch, to keep them apart:
+    // lighter than they are in the dark palette, darker in the light one.
+    // Set it "transparent" for no line.
+    panelDivider: PartStyle { rest.fill: look.palette.border }
     // One surface with the panel: the strip has no fill, only a hairline
     // under it.
     tabStrip: PartStyle {
@@ -54,6 +60,7 @@ Look {
     titleBar: PartStyle { rest.fill: look.palette.canvas }
     splitHandle: PartStyle { rest.fill: look.palette.accent }
     dropIndicator: PartStyle {
+        radius: 0       // the shape of the panel it previews
         rest { fill: look.alpha(look.palette.accent, 0.16); border: look.palette.accent; borderWidth: 1.5 }
     }
 

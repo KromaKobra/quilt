@@ -225,10 +225,74 @@ TestCase {
         compare(shape(Tree.applyDrop(null, "x", { kind: "empty" })), "tabs[x*]");
     }
 
+    // Several tabs dragged together, by their group's header.
+    function test_group_drop_keeps_order_and_current() {
+        const fresh = () => Tree.parse({ row: [ { tabs: ["a", "b", "c"], current: "b" }, { tabs: ["d", "e"] } ] });
+        const drop = (root, ids, target) => shape(Tree.applyDrop(root, ids, target, undefined, "b"));
+        let root = fresh();
+        compare(drop(root, ["a", "b", "c"], { kind: "split", stackId: Tree.findStackOf(root, "d").id, side: "bottom" }),
+                "column(tabs[d*,e],tabs[a,b*,c])");
+        root = fresh();
+        compare(drop(root, ["a", "b", "c"], { kind: "tab", stackId: Tree.findStackOf(root, "d").id, index: 1 }),
+                "tabs[d,a,b*,c,e]");
+        root = fresh();
+        compare(drop(root, ["a", "b", "c"], { kind: "edge", side: "right", fraction: 0.25 }),
+                "row(tabs[d*,e],tabs[a,b*,c])");
+        // One tab stays behind: the rest can also split off beside it.
+        root = fresh();
+        compare(drop(root, ["a", "b"], { kind: "split", stackId: Tree.findStackOf(root, "c").id, side: "top" }),
+                "row(column(tabs[a,b*],tabs[c*]),tabs[d*,e])");
+    }
+
+    function test_group_drop_noops() {
+        const root = Tree.parse({ row: [ { tabs: ["a", "b", "c"] }, { tabs: ["d"] } ] });
+        const own = Tree.findStackOf(root, "a").id;
+        verify(Tree.isNoop(root, ["a", "b", "c"], { kind: "split", stackId: own, side: "left" }));
+        verify(!Tree.isNoop(root, ["a", "b"], { kind: "split", stackId: own, side: "left" }));
+        verify(Tree.isNoop(root, ["a", "b"], { kind: "tab", stackId: own, index: 3 }));
+        verify(!Tree.isNoop(root, ["a", "b"], { kind: "edge", side: "left" }));
+        const single = Tree.parse({ tabs: ["a", "b"] });
+        verify(Tree.isNoop(single, ["a", "b"], { kind: "edge", side: "left" }));
+    }
+
     function test_drop_onto_missing_stack_never_loses_panel() {
         let root = sample();
         root = Tree.applyDrop(root, "uv", { kind: "tab", stackId: "stack-gone", index: -1 });
         verify(Tree.findStackOf(root, "uv") !== null);
+    }
+
+    // ---- dividers ------------------------------------------------------------
+
+    function test_dividers_part_only_panels_of_the_same_colour() {
+        // a | b   each 300 high over c, which spans both; tab strips of 30.
+        const root = Tree.parse({ column: [ { row: [ { tabs: ["a"] }, { tabs: ["b"] } ] }, { tabs: ["c"] } ] });
+        const l = Tree.computeLayout(root, 800, 600, { gap: 0 });
+        const id = p => Tree.findStackOf(root, p).id;
+        const lines = (p, content) => Tree.dividers(l, id(p), 30, s => {
+            const name = Tree.findStack(root, s).panels[0];
+            return { strip: "grey", content: content[name] || "grey" };
+        });
+        // All one colour: a line along every shared edge, none at the window's.
+        compare(lines("a", {}), []);
+        compare(lines("b", {}), [{ x: 0, y: 0, width: 1, height: 300 }]);
+        compare(lines("c", {}), [{ x: 0, y: 0, width: 400, height: 1 }, { x: 400, y: 0, width: 400, height: 1 }]);
+        // `a` has its own colour: a line only beside its tab strip.
+        compare(lines("b", { a: "black" }), [{ x: 0, y: 0, width: 1, height: 30 }]);
+        compare(lines("c", { a: "black" }), [{ x: 400, y: 0, width: 400, height: 1 }]);
+        // Two of the same other colour need the line again.
+        compare(lines("b", { a: "black", b: "black" }), [{ x: 0, y: 0, width: 1, height: 300 }]);
+        // Panels with a gap between them don't touch.
+        const apart = Tree.computeLayout(root, 804, 604, { gap: 4 });
+        compare(Tree.dividers(apart, id("b"), 30, () => ({ strip: "grey", content: "grey" })), []);
+    }
+
+    function test_dividers_where_tab_strips_are_not_level() {
+        // b is beside both a and c, so c's tab strip meets b's content.
+        const root = Tree.parse({ row: [ { column: [ { tabs: ["a"] }, { tabs: ["c"] } ] }, { tabs: ["b"] } ] });
+        const l = Tree.computeLayout(root, 800, 600, { gap: 0 });
+        const b = Tree.findStackOf(root, "b").id;
+        const colors = s => ({ strip: "grey", content: s === b ? "black" : "grey" });
+        compare(Tree.dividers(l, b, 30, colors), [{ x: 0, y: 0, width: 1, height: 30 }]);
     }
 
     // ---- geometry ------------------------------------------------------------

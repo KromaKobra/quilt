@@ -13,7 +13,8 @@ import Quilt.Style
 //     }
 //
 // `frameless` removes the system's title bar and border; a TitleBar then
-// provides the window buttons, moving and resizing. A theme draws the
+// provides the window buttons, moving and resizing, and rounds the window's
+// corners where the theme does (Metrics.windowRadius). A theme draws the
 // canvas with its `canvas` painter and may lay an `overlay` over the whole
 // window, popups included.
 //
@@ -29,7 +30,11 @@ T.ApplicationWindow {
 
     // Window flags: FramelessWindowHint asks the system for no title bar/border.
     flags: frameless ? Qt.Window | Qt.FramelessWindowHint : Qt.Window
-    color: window.theme.palette.canvas
+    // A frameless window is see-through behind its background, so that its
+    // corners can be rounded. (Always, not only in a theme that rounds them: a
+    // window can't become see-through once it is open.) Set an opaque `color`
+    // for square corners.
+    color: frameless ? "transparent" : window.theme.palette.canvas
 
     font.family: window.theme.type.fontFamily
     font.pixelSize: window.theme.type.fontSize
@@ -58,10 +63,15 @@ T.ApplicationWindow {
         toolTipText: window.theme.palette.text
     }
 
-    // The background: the theme's canvas (Part.Canvas).
-    background: Part {
-        kind: Part.Canvas
-        theme: window.theme
+    // The background: the theme's canvas (Part.Canvas), over its plain colour
+    // for a theme that leaves the part unstyled.
+    background: Rectangle {
+        color: window.theme.palette.canvas
+        Part {
+            anchors.fill: parent
+            kind: Part.Canvas
+            theme: window.theme
+        }
     }
 
     // Behind a modal popup the window is dimmed; behind others, nothing.

@@ -530,23 +530,31 @@ function separateSolo(root, canShare) {
     return root;
 }
 
-// True when dropping `panelId` on `target` would leave the layout unchanged,
-// e.g. dropping a panel onto its own lone tab group. Such drops are shown as
-// "no target" while dragging, and ignored when dropped.
-// True when dropping `panelId` on `target` would leave the layout unchanged.
-function isNoop(root, panelId, target) {
-    var src = findStackOf(root, panelId);
+// What a drag carries: one panel id, or a list of ids from one stack that are
+// dragged together (a tab group, held by its header). Always returns a list.
+function _dragged(panels) {
+    return typeof panels === "string" ? [panels] : panels;
+}
+
+// True when dropping `panels` (an id, or a list of ids from one stack) on
+// `target` would leave the layout unchanged, e.g. dropping a panel onto its
+// own lone tab group. Such drops are shown as "no target" while dragging, and
+// ignored when dropped.
+function isNoop(root, panels, target) {
+    var ids = _dragged(panels);
+    var src = findStackOf(root, ids[0]);
     if (!src || !target)
         return false;
-    var alone = src.panels.length === 1;
+    // Nothing stays behind in the stack they come from.
+    var alone = src.panels.length === ids.length;
     // Dropped as a tab into its own stack: nothing changes if it is the only
     // tab, if no index was given (dropped on the content, not the tab bar),
     // or if the index is right before or after its own place (it would land
-    // where it already is).
+    // where it already is). Several tabs are not reordered within their stack.
     if (target.kind === "tab" && target.stackId === src.id) {
-        if (alone || target.index === undefined || target.index < 0)
+        if (alone || ids.length > 1 || target.index === undefined || target.index < 0)
             return true;
-        var i = src.panels.indexOf(panelId);
+        var i = src.panels.indexOf(ids[0]);
         return target.index === i || target.index === i + 1;
     }
     if (target.kind === "split" && target.stackId === src.id)
@@ -556,16 +564,34 @@ function isNoop(root, panelId, target) {
     return false;
 }
 
-// Moves a panel already in (or new to) this tree onto a drop target. Targets
-// are what hitTest() returns:
+// Moves panels already in (or new to) this tree onto a drop target. `panels`
+// is an id, or a list of ids dragged together: they stay one tab group, in
+// order, with `current` (default: the first) showing. Targets are what
+// hitTest() returns:
 //   { kind: "tab",   stackId, index }            join a tab group at index
 //   { kind: "split", stackId, side, fraction }   split a group, panel on side
 //   { kind: "edge",  side, fraction }            dock along a whole edge
 //   { kind: "empty" }                            the area has no panels yet
 // A "tab" target that would break canShare becomes a split to its right.
-function applyDrop(root, panelId, target, canShare) {
-    if (!target || isNoop(root, panelId, target))
+function applyDrop(root, panels, target, canShare, current) {
+    var ids = _dragged(panels);
+    if (!target || isNoop(root, ids, target))
         return root;
+    root = _dropOne(root, ids[0], target, canShare);
+    // The others follow the first into the stack it landed in. (The stack is
+    // looked up each time: emptying their old one can re-shape the tree.)
+    for (var i = 1; i < ids.length; ++i) {
+        root = removePanel(root, ids[i]);
+        var s = findStackOf(root, ids[0]);
+        root = insertTab(root, s.id, ids[i], s.panels.indexOf(ids[0]) + i, false);
+    }
+    if (current)
+        findStackOf(root, ids[0]).current = current;
+    return root;
+}
+
+// applyDrop() for one panel.
+function _dropOne(root, panelId, target, canShare) {
     var src = findStackOf(root, panelId);
     // Reordering within one stack is just an insert at the new index.
     if (target.kind === "tab" && src && src.id === target.stackId)
@@ -1065,6 +1091,54 @@ function isolateSegment(root, layout, key, tolerance) {
     // direction, taking their combined weight.
     split.children.splice(h.index, 2, makeSplit(perp, rows, wa + wb));
     return normalize(root);
+}
+
+// ---------------------------------------------------------------------------
+//  Dividers: the lines between panels that touch (gap 0)
+
+// The lines stack `id` draws along its left and top edges, as rectangles 1 px
+// thick relative to the stack. (Every shared edge is the left or top edge of
+// the stack on one side of it, so together the stacks cover them all.)
+//
+// A line is only needed where both sides are the same colour; where they
+// differ, the change of colour is the edge. A stack has two colours, its tab
+// strip's and that of the content below, so an edge is checked piece by piece.
+//   colorsOf(stackId) -> { strip, content }, each colour as a string
+function dividers(layout, id, tabHeight, colorsOf) {
+    var r = layout.rects[id], out = [];
+    if (!r)
+        return out;
+    var mine = colorsOf(id);
+    layout.stackIds.forEach(function (other) {
+        var n = layout.rects[other];
+        if (n.x + n.width === r.x) {
+            // To the left: go down the shared part of the edge, in pieces that
+            // end where either stack's tab strip does.
+            var theirs = colorsOf(other);
+            var top = Math.max(r.y, n.y), bottom = Math.min(r.y + r.height, n.y + n.height);
+            var ends = [r.y + tabHeight, n.y + tabHeight, bottom]
+                .filter(function (y) { return y > top && y <= bottom; })
+                .sort(function (a, b) { return a - b; });
+            var line = null;    // the line being drawn, while the colours match
+            ends.forEach(function (end) {
+                var a = top < r.y + tabHeight ? mine.strip : mine.content;
+                var b = top < n.y + tabHeight ? theirs.strip : theirs.content;
+                if (a !== b)
+                    line = null;
+                else if (line)
+                    line.height = end - r.y - line.y;
+                else if (end > top)
+                    out.push(line = { x: 0, y: top - r.y, width: 1, height: end - top });
+                top = end;
+            });
+        } else if (n.y + n.height === r.y) {
+            // Above: its content meets this stack's tab strip.
+            var left = Math.max(r.x, n.x), right = Math.min(r.x + r.width, n.x + n.width);
+            if (right > left && colorsOf(other).content === mine.strip)
+                out.push({ x: left - r.x, y: 0, width: right - left, height: 1 });
+        }
+    });
+    return out;
 }
 
 // ---------------------------------------------------------------------------

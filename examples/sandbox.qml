@@ -42,7 +42,6 @@ ApplicationWindow {
     visible: true
     frameless: true
     title: "Quilt sandbox" + (dock.activePanel ? " — " + dock.activePanel.title : "")
-    color: Theme.palette.canvas
 
     // Quilt has no theme of its own: start in the catalog's first.
     Component.onCompleted: Theme.spec = Catalog.themes[0]

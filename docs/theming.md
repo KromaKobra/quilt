@@ -29,6 +29,20 @@ Component.onCompleted: {
 
 ## Style a single panel
 
+Set `background` to give one panel's content another colour. Use a palette
+role, so it follows the theme and its light and dark modes; `well` is meant
+for an app's own canvas.
+
+```qml
+DockPanel {
+    panelId: "viewport"
+    background: Theme.palette.well
+}
+```
+
+To restyle the whole panel, tab strip and controls included, use a `ThemeScope`.
+Override `surface` to change the panel's colour.
+
 `ThemeScope` applies to a subtree, including its popups. Unspecified values
 come from the surrounding scope. Pop-out windows inherit the main area's scope.
 

@@ -219,6 +219,15 @@ ApplicationWindow {
             height: parent.height
             kind: Part.Panel
 
+            // The line between panels that touch, as docking draws it.
+            Part {
+                visible: Theme.metrics.gap === 0
+                width: 1
+                height: parent.height
+                z: 1
+                kind: Part.PanelDivider
+            }
+
             Column {
                 anchors { fill: parent; margins: 20 }
                 spacing: 18

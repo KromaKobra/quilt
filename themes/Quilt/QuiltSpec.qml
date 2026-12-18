@@ -55,5 +55,10 @@ ThemeSpec {
         warning: "#e0a53a"
     }
 
+    metrics {
+        gap: 0              // panels sit flush, parted by QuiltLook's panelDivider
+        windowRadius: 10
+    }
+
     look: Component { QuiltLook { } }
 }
