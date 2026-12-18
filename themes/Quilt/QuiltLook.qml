@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quilt.Style
 
@@ -38,24 +40,29 @@ Look {
     // lighter than they are in the dark palette, darker in the light one.
     // Set it "transparent" for no line.
     panelDivider: PartStyle { rest.fill: look.palette.border }
-    // One surface with the panel: the strip has no fill, only a hairline
-    // under it.
     tabStrip: PartStyle {
-        edge: Qt.BottomEdge
-        edgeWidth: 1
-        rest.fill: look.palette.border
+        radius: 0
+        rest.fill: look.palette.well
     }
-    // The current tab's underline: the accent in the active panel. The tab's
-    // ink colours its title.
     tab: PartStyle {
-        edge: Qt.BottomEdge
-        edgeWidth: 2
-        inset: 10
-        radius: 1
+        radius: 0
         rest { fill: "transparent"; ink: look.palette.textSecondary }
         hovered.ink: look.palette.text
-        checked { fill: look.palette.textTertiary; ink: look.palette.text }
-        focused.fill: look.palette.accent
+        checked { fill: look.palette.surface; ink: look.palette.text }
+        painter: Component {
+            Rectangle {
+                id: selection
+                readonly property var host: parent
+                visible: !!host && host.checked
+                // Match the panel's optional background over the default surface.
+                color: host && host.panelBackground !== undefined ? host.panelBackground : "transparent"
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: selection.host && selection.host.focused ? look.palette.accent : look.palette.textTertiary
+                }
+            }
+        }
     }
     titleBar: PartStyle { rest.fill: look.palette.canvas }
     splitHandle: PartStyle { rest.fill: look.palette.accent }

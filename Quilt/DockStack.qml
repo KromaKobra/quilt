@@ -164,8 +164,7 @@ Item {
 
     // ---------------------------------------------------------------------
     //  Background: the panel (Part.Panel, focused while its panel holds the
-    //  focus) and its tab strip over it (Part.TabStrip). In the Quilt theme
-    //  the strip and the content are one surface, parted by a hairline.
+    //  focus) and its tab strip over it (Part.TabStrip).
 
     Part {
         id: chrome
@@ -241,9 +240,6 @@ Item {
                     id: tabs
                     model: stack.panelIds
 
-                    // A tab is its title and nothing else: the current one is
-                    // brighter and underlined, in the accent colour when its
-                    // panel is the active one.
                     delegate: Item {
                         id: tab
                         required property string modelData
@@ -252,11 +248,13 @@ Item {
                         readonly property bool current: stack.currentId === modelData
                         readonly property bool active: current && !!stack.manager && stack.manager.activePanel === panel   // current, and its panel holds the focus
                         readonly property bool hasIcon: !!panel && panel.icon.toString() !== ""   // the panel has an icon url set
-                        readonly property real inset: 10   // space from each side of the tab to its title
+                        readonly property real inset: 10
+                        readonly property bool closable: !!panel && panel.closable
+                        readonly property real rightInset: inset + (closable ? closeButton.width : 0)
 
                         // Sized for the heavier weight, so selecting a tab never
                         // moves its neighbours.
-                        width: Math.min(220, Math.max(40, Math.ceil(measure.implicitWidth) + (hasIcon ? 20 : 0) + 2 * inset))
+                        width: Math.min(220, Math.max(40, Math.ceil(measure.implicitWidth) + (hasIcon ? 20 : 0) + inset + rightInset))
                         height: tabRow.height
 
                         // Accessibility: screen readers announce this item as a tab with this name.
@@ -266,9 +264,10 @@ Item {
                         Accessible.onPressAction: stack.select(modelData)
 
                         // The tab's face (Part.Tab): checked when current, focused when
-                        // its panel is active. The Quilt theme underlines the current tab.
+                        // its panel is active.
                         Part {
                             id: tabFace
+                            readonly property color panelBackground: tab.panel ? tab.panel.background : "transparent"
                             anchors.fill: parent
                             z: -1
                             kind: Part.Tab
@@ -311,7 +310,7 @@ Item {
                                 left: tab.hasIcon ? icon.right : parent.left
                                 leftMargin: tab.hasIcon ? 6 : tab.inset
                                 right: parent.right
-                                rightMargin: tab.inset
+                                rightMargin: tab.rightInset
                                 verticalCenter: parent.verticalCenter
                             }
                             text: tab.panel ? tab.panel.title : tab.modelData
@@ -325,19 +324,15 @@ Item {
                             renderType: stack.theme.type.textRenderType
                         }
 
-
-                        // Shown on hover only. It sits in the space between
-                        // tabs, over the end of the title, so no tab changes
-                        // width when it appears.
+                        // Reserve the button's space even while it is hidden.
                         IconButton {
                             id: closeButton
                             theme: stack.theme
                             glyph: "close"
                             tip: qsTr("Close")
                             size: 16
-                            backdrop: tabFace.fill.a > 0 ? tabFace.fill : stack.theme.palette.surface
-                            visible: !!tab.panel && tab.panel.closable && tabHover.hovered
-                            anchors { right: parent.right; rightMargin: -4; verticalCenter: parent.verticalCenter }
+                            visible: tab.closable && tabHover.hovered
+                            anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                             onClicked: tab.panel.close()
                         }
 
@@ -405,7 +400,7 @@ Item {
         }
 
         // Title bar of a solo (non-tabbable) panel: same gestures as a tab,
-        // but there is nothing to select, so no underline.
+        // but there is nothing to select, so no selection indicator.
         Item {
             id: titleBar
             anchors { left: parent.left; right: buttons.visible ? buttons.left : parent.right; top: parent.top; bottom: parent.bottom }
@@ -634,7 +629,6 @@ Item {
         property string glyph                  // an Icon name: close | popout | maximize | restore
         property string tip
         property real size: 20
-        property color backdrop: "transparent"  // hides what the button sits over
         // A signal: whoever uses the button reacts with `onClicked: ...`.
         signal clicked()
 
@@ -645,12 +639,6 @@ Item {
         Accessible.name: tip
         Accessible.onPressAction: clicked()
 
-        // A backdrop that hides what the button sits over (the end of a tab title).
-        Rectangle {
-            anchors.fill: parent
-            radius: button.theme.metrics.controlRadius
-            color: button.backdrop
-        }
         // The button's face (Part.ToolButton).
         Part {
             id: face
