@@ -27,7 +27,7 @@ You build the tool. Quilt handles the window around it.
 
 Almost all digital tools tend to be built from panels, and use similar controls. Image editors, game engines and 3D tools all share a similar layout and have the same number inputs, color pickers, and so on. Why spend your time designing panels and controls when this has already been done a million times?
 
-Quilt's goal is to give you a ready-made framework for panels and controls with rigerous user experience testing handled for you. You just drop what panels and controls your using, and then spend your time on the tools that makes your project unique.
+Quilt's goal is to give you a ready-made framework for panels and controls with thorough user experience testing handled for you. You just drop what panels and controls you're using, and then spend your time on the tools that make your project unique.
 
 Quilt is built for
 [Qt Quick](https://doc.qt.io/qt-6/qtquick-index.html), a widely compatible and highly customizable frontend toolkit using the QML language.
@@ -147,3 +147,9 @@ Ready to use it in your own project? [Add Quilt to your app](docs/getting-starte
 
 Bug reports and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
 shows where the code lives and how to run the tests.
+
+## License
+
+Quilt is open source under the [MIT License](LICENSE). You can use it in any
+project, including commercial ones, as long as you keep the copyright notice.
+The fonts bundled with two of the themes have [their own license](themes/README.md#licences).
