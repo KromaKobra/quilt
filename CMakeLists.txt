@@ -10,7 +10,7 @@
 # has both in one folder (packaging/package.cmake).
 
 cmake_minimum_required(VERSION 3.21)
-project(Quilt VERSION 1.0.0 LANGUAGES CXX)
+project(Quilt VERSION 1.1.0 LANGUAGES CXX)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 ShaderTools)
 qt_standard_project_setup(REQUIRES 6.8)
