@@ -151,11 +151,13 @@ T.Control {
         return new Date(d.getTime() + n * (key === "h" ? 3600000 : key === "m" ? 60000 : 1000));
     }
 
-    // Clamps to minimum/maximum when they are set.
+    // Compare timestamps explicitly. Qt 6.12's QML compiler can compare a
+    // typed date and a var bound as strings instead of chronologically.
     function _limit(d: date): date {
-        if (minimum !== undefined && minimum !== null && d < minimum)
+        const time = d.getTime();
+        if (minimum !== undefined && minimum !== null && time < minimum.getTime())
             return minimum;
-        if (maximum !== undefined && maximum !== null && d > maximum)
+        if (maximum !== undefined && maximum !== null && time > maximum.getTime())
             return maximum;
         return d;
     }

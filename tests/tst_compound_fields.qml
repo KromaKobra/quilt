@@ -422,6 +422,20 @@ Item {
             f.maximum = new Date(2030, 11, 31);
             f.pasteText("2040-01-01");
             compare(f.displayText.slice(0, 10), "2030-12-31");
+            f.pasteText("2020-12-31");
+            compare(f.displayText.slice(0, 10), "2030-01-01");
+            f.pasteText("2030-06-15 12:34");
+            compare(f.displayText, "2030-06-15  12:34");
+        }
+
+        function test_date_limits_include_time() {
+            const f = make(date, { mode: "datetime", seconds: true });
+            f.minimum = new Date(2040, 0, 1, 9, 0, 1);
+            f.maximum = new Date(2040, 0, 1, 17, 0, 2);
+            f.pasteText("2040-01-01 09:00:00");
+            compare(f.displayText, "2040-01-01  09:00:01");
+            f.pasteText("2040-01-01 17:00:03");
+            compare(f.displayText, "2040-01-01  17:00:02");
         }
 
         function test_date_calendar() {
