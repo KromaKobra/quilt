@@ -29,6 +29,7 @@ import Quilt.Style
 // currentIndex back: "a refused choice snaps back".
 T.ComboBox {
     id: control
+    readonly property int _windowHeight: Window.height
 
     // The theme this control draws in: the ThemeScope it sits in.
     readonly property ThemeInstance theme: ThemeScope.instance
@@ -395,7 +396,7 @@ T.ComboBox {
         height: Math.min(contentItem.implicitHeight + topPadding + bottomPadding,
                          (control.filterable ? control.theme.metrics.controlHeight + 5 : 0)
                          + 12 * (control.theme.metrics.controlHeight + 2) + topPadding + bottomPadding,
-                         control.Window.height - topMargin - bottomMargin)
+                         control._windowHeight - topMargin - bottomMargin)
         margins: 4
         padding: 4
         // Inside the window, or (if the theme says so) a real window of its own.

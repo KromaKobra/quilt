@@ -43,7 +43,7 @@ Item {
         const first = slot.children.length > 0 ? slot.children[0] : null;
         return first instanceof Loader ? first.item : first;
     }
-    readonly property bool modified: !!control && control.modified === true
+    readonly property bool modified: !!_ctl && _ctl.modified === true
     readonly property bool stacked: !!inspector && inspector.stacked
 
     // Found by walking up the item tree; null when the row is used alone.

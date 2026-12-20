@@ -55,13 +55,13 @@ Item {
         _animate = false;
     }
 
-    // Finds the Inspector by walking up the parents, looking for the marker
-    // property `isQuiltInspector`. `p["name"]` reads a property by name, so this
-    // works on items of any type.
+    // Only Inspector provides this optional marker on the parent chain.
+    function _isInspector(item: var): bool { return item.isQuiltInspector === true; }
+
     function _findInspector() {
         let found = null;
         for (let p = section.parent; p; p = p.parent) {
-            if (p["isQuiltInspector"] === true) {
+            if (_isInspector(p)) {
                 found = p;
                 break;
             }

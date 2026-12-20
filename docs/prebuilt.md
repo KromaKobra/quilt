@@ -25,6 +25,12 @@ build targets MSVC 2022 and the Linux build uses GCC on Ubuntu 22.04. For
 MinGW, macOS, another Qt patch, or an incompatible distribution build, use
 [source integration](getting-started.md#embed-with-cmake).
 
+On Fedora or Arch Linux x86-64, try the Linux archive with Qt's official
+6.12.1 `gcc_64` kit and compatible glibc and libstdc++ runtimes. CI tests this
+archive on Ubuntu only. If you use your distribution's Qt packages, build
+Quilt from source against that same installation. Rebuild after Qt upgrades
+so the compiled QML matches your runtime.
+
 Download your zip and `SHA256SUMS` into the same directory. On Linux run
 `sha256sum --check --ignore-missing SHA256SUMS` and confirm your file reports
 `OK`. In PowerShell run the following and compare the hash with the line for
