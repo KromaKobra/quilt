@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) · [Guide](../theming.md)
 
-[Style module](#style-module) · [Theme](#theme) · [Colours: one palette per mode](#colours-one-palette-per-mode) · [Materials and depth](#materials-and-depth) · [Part styles and states](#part-styles-and-states) · [The parts](#the-parts) · [Painters](#painters)
+[Style module](#style-module) · [Theme](#theme) · [Colours: one palette per mode](#colours-one-palette-per-mode) · [Materials and depth](#materials-and-depth) · [Part styles and states](#part-styles-and-states) · [The parts](#the-parts) · [Your own kinds of part](#your-own-kinds-of-part) · [Painters](#painters)
 
 ## Style module
 
@@ -13,7 +13,7 @@
 | `ToolTip` | Qt's `ToolTip`, themed, with "warm" timing: once one has shown, the next appears without the delay |
 | `Tip` | A tooltip that is only created while wanted: `text`, `shown`, `pressed` (a press puts it away until the pointer leaves and returns), `immediate` |
 | `Rebind` | `target`, `property`, `refresh()`: makes a property read its binding again |
-| `Part` | One themed surface: `kind` (`Part.Button`, `Part.Field`, `Part.Popup`, … see [theming](#the-parts)), `theme`, the states `hovered`, `pressed`, `checked`, `focused`, `invalid`, `driven`, `danger`, `flat`, `marked`; `focusRing`, `ringOffset`, `showFace`; *ro* `style`, `fill`, `ink`, `squish`; `flash()`. A `Box` too |
+| `Part` | One themed surface: `kind` (`Part.Button`, `Part.Field`, `Part.Popup`, … see [theming](#the-parts)), `name` (a kind of your own, see [below](#your-own-kinds-of-part)), `theme`, the states `hovered`, `pressed`, `checked`, `focused`, `invalid`, `driven`, `danger`, `flat`, `marked`; `focusRing`, `ringOffset`, `showFace`; *ro* `style`, `fill`, `ink`, `squish`; `flash()`. A `Box` too |
 | `Box` | A rounded box in a `material`, at an `elevation` (+1 raised, −1 pressed in); `radius` and the four corner radii, `color`, `borderColor`, `borderWidth`; *ro* `effectiveRadius`, `overflow` |
 | `TrackPart`, `SwitchPart`, `CheckPart`, `DialPart`, `Spinner`, `WindowOverlay` | The composite parts the controls draw with |
 | `ThemeSpec`, `Colors`, `Look`, `PartStyle`, `PartState`, `Material`, `shadow` | What a theme is written in. See [theming.md](../theming.md) |
@@ -175,6 +175,38 @@ Every themed surface in Quilt is a `Part` of one of these kinds; the Look proper
 | `section` | An inspector section's header | hovered, focused |
 
 Sizes that belong to the control (a switch is `switchWidth` × `switchHeight`, a slider's groove `trackThickness` thick) are in `metrics`; everything about the look is in the part's style.
+
+## Your own kinds of part
+
+An application's own components can have kinds of part that Quilt doesn't: a play button, a badge, a track row. Give the theme a `PartStyle` with a `name`, declared directly inside its Look, and give the `Part` the same `name`:
+
+```qml
+Look {
+    id: look
+    primaryButton: PartStyle { rest { fill: look.palette.accent; ink: look.palette.accentInk } }
+    PartStyle {
+        name: "playButton"
+        base: look.primaryButton            // start from the primary button
+        radius: 999                         // a circle
+        rest.fill2: look.palette.accent2    // a gradient
+        hovered.scale: 1.06
+        pressed.scale: 0.93
+    }
+}
+```
+
+```qml
+Part {
+    kind: Part.PrimaryButton                // what it is, for themes without a "playButton"
+    name: "playButton"
+    hovered: mouse.containsMouse
+    pressed: mouse.pressed
+}
+```
+
+A Part with a `name` draws with the Look's style of that name. Where the Look has none (another theme, or a scope with its own spec), it draws as its `kind`, so a component never draws nothing under a theme that doesn't know it. `kind` also gives the part its default radius and height. Changing the name, renaming the style or editing it restyles the parts at once. Two styles with one name: the first is used.
+
+A named style takes nothing from its `kind` by itself. Set `base` for that, as above; a style without a `base` starts from nothing, as the badge in [tst_primitives.qml](../../tests/tst_primitives.qml) does.
 
 ## Painters
 

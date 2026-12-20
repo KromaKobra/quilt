@@ -29,11 +29,21 @@ class QSequentialAnimationGroup;
 //
 // Every docked panel, popup and control in Quilt draws through Parts, so a
 // theme's Look restyles the whole interface.
+//
+// An application's own components can have kinds of their own: give the
+// Part a `name`, and the Look a PartStyle of that name (see Look). `kind`
+// still says what the part is: where the theme has no style of that name it
+// draws as that kind, and it gives the default radius and height.
+//
+//     Part { kind: Part.PrimaryButton; name: "playButton"; pressed: mouse.pressed }
 class QuiltPart : public QuiltBox
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(Part)
     Q_PROPERTY(Kind kind READ kind WRITE setKind NOTIFY kindChanged)
+    // A custom kind: the name of a PartStyle in the theme's Look. Empty: the
+    // style for `kind`, as without a name.
+    Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
     // Which theme to draw in. Unset: the ThemeScope the part sits in.
     Q_PROPERTY(QuiltThemeInstance *theme READ theme WRITE setTheme RESET resetTheme NOTIFY themeChanged)
     Q_PROPERTY(bool hovered READ hovered WRITE setHovered NOTIFY stateChanged)
@@ -83,6 +93,8 @@ public:
 
     Kind kind() const { return m_kind; }
     void setKind(Kind kind);
+    QString name() const { return m_name; }
+    void setName(const QString &name);
     QuiltThemeInstance *theme() const { return m_theme; }
     void setTheme(QuiltThemeInstance *theme);
     void resetTheme();
@@ -124,6 +136,7 @@ public:
 
 signals:
     void kindChanged();
+    void nameChanged();
     void themeChanged();
     void stateChanged();
     void showFaceChanged();
@@ -152,6 +165,7 @@ private:
     QRectF faceRect() const;
 
     Kind m_kind = Field;
+    QString m_name;
     QPointer<QuiltThemeInstance> m_theme;
     bool m_themeSet = false;
     QPointer<QuiltThemeScope> m_scope;

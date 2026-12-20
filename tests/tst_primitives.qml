@@ -6,7 +6,8 @@ import Quilt.Themes.Quilt
 
 // What every control draws with: Box (a material, its shadows, its
 // corners), Part (a kind of part in a state, styled by the theme's Look),
-// focus rings and flashes made only when needed, and painters.
+// focus rings and flashes made only when needed, painters, and an
+// application's own kinds of part.
 //
 // HOW THIS FILE WORKS (Qt Quick Test; see CONTRIBUTING.md)
 //   - The root item is the test's window content.
@@ -44,6 +45,28 @@ Item {
         }
     }
 
+    // A theme with two kinds of part of an application's own: a play button
+    // based on the theme's primary button, and a badge made from nothing.
+    ThemeSpec {
+        id: custom
+        name: "Custom kinds"
+        light: Colors { surface: "#ffffff"; control: "#eeeeee"; text: "#000000"; accent: "#0055ff"; accentInk: "#ffffff" }
+        dark: Colors { dark: true; surface: "#000000"; control: "#222222"; text: "#ffffff"; accent: "#66aaff"; accentInk: "#000000" }
+        look: Component {
+            QuiltLook {
+                id: customLook
+                PartStyle {
+                    name: "playButton"
+                    base: customLook.primaryButton
+                    radius: 999
+                    rest.fill: "#ff8800"
+                    hovered.fill: "#ffaa33"
+                }
+                PartStyle { name: "badge"; rest { fill: "#00aa55"; ink: "#ffffff" } }
+            }
+        }
+    }
+
     Material {
         id: raised
         fill: "#e6e8ef"
@@ -61,6 +84,12 @@ Item {
         for (const c of host.children)
             if (c.objectName === name)
                 return c;
+        return null;
+    }
+    function namedStyle(look, name) {
+        for (const o of look.data)
+            if (o instanceof PartStyle && o.name === name)
+                return o;
         return null;
     }
     function ringOf(host) {
@@ -205,6 +234,57 @@ Item {
 
             Theme.spec = quilt;
             tryVerify(() => root.childNamed(bg, "painter") === null);   // (destroyed a moment later)
+        }
+
+        // ---- An application's own kinds of part
+
+        function test_a_named_part_draws_with_the_themes_style_of_that_name() {
+            Theme.spec = custom;
+            const play = createTemporaryObject(partComponent, root,
+                                               { kind: Part.PrimaryButton, name: "playButton", width: 40, height: 40 });
+            compare(play.fill, Qt.color("#ff8800"));
+            compare(play.ink, Theme.palette.accentInk);         // from its base, the primary button
+            compare(play.effectiveRadius, 20);                  // its own radius: a circle
+            play.hovered = true;
+            compare(play.fill, Qt.color("#ffaa33"));
+
+            const badge = createTemporaryObject(partComponent, root, { kind: Part.Button, name: "badge" });
+            compare(badge.fill, Qt.color("#00aa55"));
+            compare(badge.ink, Qt.color("#ffffff"));
+        }
+
+        function test_a_theme_without_the_name_draws_the_part_as_its_kind() {
+            const play = createTemporaryObject(partComponent, root, { kind: Part.PrimaryButton, name: "playButton" });
+            compare(play.fill, Theme.palette.accent);           // the Quilt theme has no play button
+            compare(play.ink, Theme.palette.accentInk);
+            compare(play.implicitHeight, Theme.metrics.controlHeight);  // the kind's height either way
+
+            Theme.spec = custom;
+            compare(play.fill, Qt.color("#ff8800"));            // follows a change of theme
+            Theme.spec = quilt;
+            compare(play.fill, Theme.palette.accent);
+        }
+
+        function test_the_name_and_the_style_can_change_while_shown() {
+            Theme.spec = custom;
+            const part = createTemporaryObject(partComponent, root, { kind: Part.PrimaryButton });
+            compare(part.fill, Theme.palette.accent);
+            part.name = "badge";
+            compare(part.fill, Qt.color("#00aa55"));
+            part.name = "";
+            compare(part.fill, Theme.palette.accent);
+
+            // Renaming the style in the look restyles the parts that asked for it.
+            part.name = "badge";
+            const badge = root.namedStyle(Theme.look, "badge");
+            verify(badge);
+            badge.name = "tag";
+            compare(part.fill, Theme.palette.accent);
+            badge.name = "badge";
+            compare(part.fill, Qt.color("#00aa55"));
+            badge.rest.fill = "#123456";                        // and editing it restyles them too
+            compare(part.fill, Qt.color("#123456"));
+            badge.rest.fill = "#00aa55";
         }
 
         function test_painter_follows_the_theme_mode() {

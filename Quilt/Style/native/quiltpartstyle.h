@@ -130,10 +130,16 @@ private:
 // so a pressed, checked button takes `rest`, then `checked`, then `pressed`;
 // a value one sets replaces what the ones below set. `base` starts from
 // another style: its states lie under this one's, state by state.
+//
+// A style with a `name`, declared directly inside a Look, is a custom kind:
+// a Part with the same `name` draws with it (see Look and Part).
 class QuiltPartStyle : public QObject
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(PartStyle)
+    // A custom kind's name, which Parts ask for by their `name`. Only read on
+    // a style declared directly inside a Look.
+    Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
     Q_PROPERTY(QuiltPartStyle *base READ base WRITE setBase NOTIFY changed)
     // Corner radius; negative: the part's default (Theme metrics). Larger
     // than half the part's short side: a pill or a circle.
@@ -170,6 +176,8 @@ public:
 
     explicit QuiltPartStyle(QObject *parent = nullptr);
 
+    QString name() const { return m_name; }
+    void setName(const QString &name);
     QuiltPartStyle *base() const { return m_base; }
     void setBase(QuiltPartStyle *base);
     qreal radius() const;
@@ -202,12 +210,14 @@ public:
 
 signals:
     void changed();
+    void nameChanged();
 
 private:
     static constexpr int StateCount = 13;
     static bool matches(int state, int flags);
     void collect(QList<const QuiltPartStyle *> &chain) const;
 
+    QString m_name;
     QPointer<QuiltPartStyle> m_base;
     qreal m_radius = -1;
     qreal m_inset = -1;         // -1: the base's, or 0
@@ -231,6 +241,22 @@ private:
 //
 // A part whose style is left null falls back to a related part's (a primary
 // button to a button, a tooltip to a popup, ...; see Part), or draws nothing.
+//
+// An application adds kinds of its own as named styles inside the Look. A
+// Part asks for one by `name`, and keeps its `kind` for themes without it:
+//
+//     Look {
+//         id: look
+//         primaryButton: PartStyle { ... }
+//         PartStyle {
+//             name: "playButton"
+//             base: look.primaryButton
+//             radius: 999
+//             hovered.scale: 1.06
+//         }
+//     }
+//
+//     Part { kind: Part.PrimaryButton; name: "playButton" }
 class QuiltLook : public QObject
 {
     Q_OBJECT
@@ -299,10 +325,13 @@ public:
     void setType(QuiltTypography *t);
     bool dark() const { return m_dark; }
     void setDark(bool dark);
-    QQmlListProperty<QObject> data() { return { this, &m_data }; }
+    QQmlListProperty<QObject> data();
 
     // The style for a Part kind (QuiltPart::Kind), fallbacks applied; may be null.
     QuiltPartStyle *style(int kind) const;
+    // The custom kind declared inside this Look under `name`; null if none.
+    // With two of one name, the first.
+    QuiltPartStyle *named(const QString &name) const;
 
     // `c` with its opacity replaced by `a`; `a` blended towards `b` by t.
     Q_INVOKABLE QColor alpha(const QColor &c, qreal a) const { return QuiltPalette::alpha(c, a); }
@@ -314,6 +343,12 @@ signals:
 
 private:
     QuiltPartStyle *own(int kind) const;
+    // The `data` list's functions: a named style that is added or renamed
+    // changes which style a Part with that name draws with.
+    static void appendData(QQmlListProperty<QObject> *list, QObject *object);
+    static qsizetype dataCount(QQmlListProperty<QObject> *list);
+    static QObject *dataAt(QQmlListProperty<QObject> *list, qsizetype index);
+    static void clearData(QQmlListProperty<QObject> *list);
 
     QPointer<QuiltPalette> m_palette, m_tokens;
     QPointer<QuiltMetrics> m_metrics;

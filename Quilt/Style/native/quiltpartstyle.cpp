@@ -9,6 +9,14 @@ QuiltPartStyle::QuiltPartStyle(QObject *parent) : QObject(parent)
     }
 }
 
+void QuiltPartStyle::setName(const QString &name)
+{
+    if (m_name == name)
+        return;
+    m_name = name;
+    emit nameChanged();
+}
+
 void QuiltPartStyle::setBase(QuiltPartStyle *base)
 {
     if (m_base == base || base == this)
@@ -240,4 +248,55 @@ QuiltPartStyle *QuiltLook::style(int kind) const
             return s;
     }
     return nullptr;
+}
+
+QuiltPartStyle *QuiltLook::named(const QString &name) const
+{
+    if (name.isEmpty())
+        return nullptr;
+    for (QObject *object : m_data) {
+        auto *style = qobject_cast<QuiltPartStyle *>(object);
+        if (style && style->name() == name)
+            return style;
+    }
+    return nullptr;
+}
+
+QQmlListProperty<QObject> QuiltLook::data()
+{
+    return { this, &m_data, &QuiltLook::appendData, &QuiltLook::dataCount, &QuiltLook::dataAt,
+             &QuiltLook::clearData };
+}
+
+void QuiltLook::appendData(QQmlListProperty<QObject> *list, QObject *object)
+{
+    auto *look = static_cast<QuiltLook *>(list->object);
+    look->m_data.append(object);
+    // Parts look custom kinds up again when one comes or is renamed. Other
+    // children (Materials, unnamed base styles, painters) change nothing here.
+    if (auto *style = qobject_cast<QuiltPartStyle *>(object)) {
+        connect(style, &QuiltPartStyle::nameChanged, look, &QuiltLook::changed);
+        if (!style->name().isEmpty())
+            emit look->changed();
+    }
+}
+
+qsizetype QuiltLook::dataCount(QQmlListProperty<QObject> *list)
+{
+    return static_cast<QuiltLook *>(list->object)->m_data.size();
+}
+
+QObject *QuiltLook::dataAt(QQmlListProperty<QObject> *list, qsizetype index)
+{
+    return static_cast<QuiltLook *>(list->object)->m_data.at(index);
+}
+
+void QuiltLook::clearData(QQmlListProperty<QObject> *list)
+{
+    auto *look = static_cast<QuiltLook *>(list->object);
+    for (QObject *object : std::as_const(look->m_data))
+        if (auto *style = qobject_cast<QuiltPartStyle *>(object))
+            disconnect(style, &QuiltPartStyle::nameChanged, look, &QuiltLook::changed);
+    look->m_data.clear();
+    emit look->changed();
 }

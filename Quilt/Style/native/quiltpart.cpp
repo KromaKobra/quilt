@@ -67,6 +67,16 @@ void QuiltPart::setKind(Kind kind)
         connectTheme();
 }
 
+void QuiltPart::setName(const QString &name)
+{
+    if (m_name == name)
+        return;
+    m_name = name;
+    emit nameChanged();
+    if (m_complete)
+        connectTheme();
+}
+
 void QuiltPart::setTheme(QuiltThemeInstance *theme)
 {
     m_themeSet = true;
@@ -118,7 +128,10 @@ void QuiltPart::connectTheme()
     m_themeConnections.clear();
     QuiltPartStyle *style = nullptr;
     if (m_theme) {
-        style = m_theme->look()->style(m_kind);
+        // A custom kind the theme styles; otherwise the built-in kind's style.
+        style = m_theme->look()->named(m_name);
+        if (!style)
+            style = m_theme->look()->style(m_kind);
         m_themeConnections << connect(m_theme->palette(), &QuiltPalette::changed, this, [this] { restyle(); });
         m_themeConnections << connect(m_theme->metrics(), &QuiltMetrics::changed, this, [this] {
             restyle();

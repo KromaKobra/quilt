@@ -58,6 +58,12 @@ DockPanel {
 In your own components, read `ThemeScope.instance.palette` and
 `ThemeScope.instance.metrics` to respect local settings.
 
+To give your own components a look each theme decides, as Quilt's controls
+have, draw them with a `Part` of a [kind of your own](reference/style.md#your-own-kinds-of-part):
+`Part { kind: Part.PrimaryButton; name: "playButton" }`, styled by a
+`PartStyle { name: "playButton" }` in your theme's Look. Under a theme without
+that style, the part draws as its `kind`.
+
 ## Create a theme
 
 Start with [try-theme.qml](../examples/try-theme.qml). Edit the `ThemeSpec`
