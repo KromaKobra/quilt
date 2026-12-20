@@ -39,7 +39,12 @@ file(MAKE_DIRECTORY "${work}")
 download("${repository}/Updates.xml" "${work}/Updates.xml")
 file(READ "${work}/Updates.xml" updates)
 
-foreach(package qt.qt6.${digits}.${arch} qt.qt6.${digits}.addons.qtshadertools.${arch})
+set(packages qt.qt6.${digits}.${arch} qt.qt6.${digits}.addons.qtshadertools.${arch})
+# Qt 6.12's QML asset downloader plugin depends on the TaskTree add-on.
+if(VERSION VERSION_GREATER_EQUAL 6.12)
+    list(APPEND packages qt.qt6.${digits}.addons.qttasktree.${arch})
+endif()
+foreach(package IN LISTS packages)
     string(FIND "${updates}" "<Name>${package}</Name>" start)
     if(start EQUAL -1)
         message(FATAL_ERROR "${repository} has no ${package}")

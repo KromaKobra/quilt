@@ -48,6 +48,9 @@ add_subdirectory(Params)
 # Docking's internal types (as `internal` in Quilt/qmldir).
 set_source_files_properties(DockManager.qml DockStack.qml SplitHandles.qml
     PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
+# DockArea and DockManager import this script by filename. Exporting it in
+# qmldir makes Qt reject repeated imports of the same module as ambiguous.
+set_source_files_properties(LayoutTree.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 
 qt_add_qml_module(quilt ${QUILT_LIBRARY_TYPE}
     PLUGIN_TARGET quilt${QUILT_PLUGIN_SUFFIX}

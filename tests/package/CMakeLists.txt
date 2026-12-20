@@ -31,10 +31,12 @@ enable_testing()
 add_test(NAME linked COMMAND linked)
 if(NOT TEST_FETCHCONTENT AND NOT (WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Debug"))
     add_test(NAME plugins COMMAND plugins "${Quilt_QML_DIR}")
+    add_test(NAME sdk-scripts COMMAND "${CMAKE_COMMAND}"
+        "-DIMPORT=${Quilt_QML_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts.cmake")
     add_test(NAME lint-sdk COMMAND "${CMAKE_COMMAND}"
         "-DLINT=$<TARGET_FILE:Qt6::qmllint>" "-DIMPORT=${Quilt_QML_DIR}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/lint.cmake")
-    list(APPEND tests plugins lint-sdk)
+    list(APPEND tests plugins sdk-scripts lint-sdk)
 endif()
 # Without its import path the same program has to fail, or it proves nothing.
 add_test(NAME needs-import-path COMMAND plugins)

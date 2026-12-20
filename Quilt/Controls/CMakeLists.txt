@@ -7,6 +7,8 @@ set_source_files_properties(Expression.qml ColorHistory.qml Clipboard.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(ValueEdit.qml FieldFrame.qml Caret.qml ColorPicker.qml PressOutside.qml
     PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
+# These helpers are imported by filename, just like LayoutTree.js in Quilt.
+set_source_files_properties(Expr.js ColorUtil.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 
 # A static library holding the compiled module. qt_add_qml_module lists
 # every file of the module; Qt's tools then precompile the QML and embed it.
