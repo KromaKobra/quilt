@@ -1,0 +1,35 @@
+# find_package(Quilt): the same names as add_subdirectory() gives.
+#
+#   find_package(Quilt 1.0 REQUIRED)
+#   target_link_libraries(myapp PRIVATE Quilt::Quilt Quilt::Themes::Quilt)
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+find_dependency(Qt6 6.8 COMPONENTS Quick QuickControls2)
+
+# The libraries hold QML compiled for one Qt, which uses its private API.
+if(NOT Qt6_VERSION VERSION_EQUAL "@Qt6_VERSION@")
+    set(${CMAKE_FIND_PACKAGE_NAME}_FOUND FALSE)
+    set(${CMAKE_FIND_PACKAGE_NAME}_NOT_FOUND_MESSAGE
+        "this Quilt was built for Qt @Qt6_VERSION@, and the project uses Qt ${Qt6_VERSION}. Use a Quilt built for that version, or add Quilt's source with add_subdirectory().")
+    return()
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/QuiltTargets.cmake")
+# The plugins, in a release package: an import path for `qml` and for tools
+# such as qmllint, or for an application that loads Quilt instead of linking it.
+set(Quilt_QML_DIR "@PACKAGE_QUILT_QML_DIR@")
+
+if(NOT TARGET Quilt::Quilt)
+    add_library(Quilt::Quilt ALIAS quilt_all)
+    add_library(Quilt::Docking ALIAS quilt_docking)
+    add_library(Quilt::Style ALIAS quilt_style)
+    add_library(Quilt::Controls ALIAS quilt_controls)
+    add_library(Quilt::Params ALIAS quilt_params)
+    add_library(Quilt::Themes ALIAS quilt_themes)
+    add_library(Quilt::Themes::Quilt ALIAS quilt_theme_quilt)
+    add_library(Quilt::Themes::Soft ALIAS quilt_theme_soft)
+    add_library(Quilt::Themes::Bauhaus ALIAS quilt_theme_bauhaus)
+endif()
+
+check_required_components(Quilt)

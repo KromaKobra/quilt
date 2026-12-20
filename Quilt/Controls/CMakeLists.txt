@@ -10,8 +10,9 @@ set_source_files_properties(ValueEdit.qml FieldFrame.qml Caret.qml ColorPicker.q
 
 # A static library holding the compiled module. qt_add_qml_module lists
 # every file of the module; Qt's tools then precompile the QML and embed it.
-qt_add_library(quiltcontrols ${QUILT_LIBRARY_TYPE})
-qt_add_qml_module(quiltcontrols
+qt_add_qml_module(quiltcontrols ${QUILT_LIBRARY_TYPE}
+    PLUGIN_TARGET quiltcontrols${QUILT_PLUGIN_SUFFIX}
+    OUTPUT_TARGETS quiltcontrols_parts
     URI Quilt.Controls
     VERSION 1.0
     IMPORTS Quilt.Style
@@ -55,3 +56,5 @@ qt_add_qml_module(quiltcontrols
 )
 
 target_link_libraries(quiltcontrols PRIVATE Qt6::Quick Qt6::QuickControls2)
+set_property(GLOBAL APPEND PROPERTY QUILT_MODULES quiltcontrols)
+set_property(GLOBAL APPEND PROPERTY QUILT_PARTS ${quiltcontrols_parts})

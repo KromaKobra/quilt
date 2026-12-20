@@ -1,0 +1,81 @@
+# Installs a Qt SDK from download.qt.io, for the release workflow:
+#
+#   cmake -DVERSION=6.12.1 -DKIT=gcc_64 -DOUT=qt -P .github/install-qt.cmake
+#
+# KIT is gcc_64 (Linux) or msvc2022_64 (Windows). The SDK lands in
+# OUT/VERSION/KIT. Does what Qt's installer does with the same files: each
+# package lists its archives and where to unpack them.
+
+cmake_minimum_required(VERSION 3.21)
+if(NOT OUT OR NOT VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
+    message(FATAL_ERROR "A destination and numeric Qt version are required")
+endif()
+set(base "https://download.qt.io/online/qtsdkrepository")
+string(REPLACE "." "" digits "${VERSION}")
+file(TO_CMAKE_PATH "${OUT}" OUT)
+get_filename_component(OUT "${OUT}" ABSOLUTE)
+
+# From Qt 6.12, Windows has a repository per compiler; Linux has one for all.
+if(KIT STREQUAL "gcc_64")
+    set(arch linux_gcc_64)
+    set(repository "${base}/linux_x64/desktop/qt6_${digits}/qt6_${digits}")
+elseif(KIT STREQUAL "msvc2022_64")
+    set(arch win64_msvc2022_64)
+    set(repository "${base}/windows_x86/desktop/qt6_${digits}/qt6_${digits}_${KIT}")
+else()
+    message(FATAL_ERROR "KIT is '${KIT}'; this knows gcc_64 and msvc2022_64")
+endif()
+
+function(download url to)
+    file(DOWNLOAD "${url}" "${to}" TLS_VERIFY ON INACTIVITY_TIMEOUT 120 STATUS status ${ARGN})
+    list(GET status 0 code)
+    if(NOT code EQUAL 0)
+        message(FATAL_ERROR "${url}: ${status}")
+    endif()
+endfunction()
+
+set(work "${OUT}/download")
+file(MAKE_DIRECTORY "${work}")
+download("${repository}/Updates.xml" "${work}/Updates.xml")
+file(READ "${work}/Updates.xml" updates)
+
+foreach(package qt.qt6.${digits}.${arch} qt.qt6.${digits}.addons.qtshadertools.${arch})
+    string(FIND "${updates}" "<Name>${package}</Name>" start)
+    if(start EQUAL -1)
+        message(FATAL_ERROR "${repository} has no ${package}")
+    endif()
+    string(SUBSTRING "${updates}" ${start} -1 entry)
+    string(FIND "${entry}" "</PackageUpdate>" end)
+    string(SUBSTRING "${entry}" 0 ${end} entry)
+    string(REGEX MATCH "<Version>([^<]+)</Version>" _ "${entry}")
+    set(release "${CMAKE_MATCH_1}")
+
+    set(unpack "<Argument>([^<]+)</Argument>[ \t\r\n]*<Argument>([^<]+[.]7z)</Argument>")
+    string(REGEX MATCHALL "${unpack}" steps "${entry}")
+    if(NOT steps)
+        message(FATAL_ERROR "${package} lists nothing to unpack")
+    endif()
+    foreach(step IN LISTS steps)
+        string(REGEX MATCH "${unpack}" _ "${step}")
+        set(archive "${CMAKE_MATCH_2}")
+        string(REPLACE "@TargetDir@" "${OUT}" folder "${CMAKE_MATCH_1}")
+        set(root "${OUT}/${VERSION}/${KIT}")
+        if(NOT (folder STREQUAL root OR folder STREQUAL "${root}/bin" OR folder STREQUAL "${root}/lib")
+                OR NOT archive MATCHES "^[A-Za-z0-9_.+-]+[.]7z$")
+            message(FATAL_ERROR "Unexpected Qt extraction: ${folder}/${archive}")
+        endif()
+        set(url "${repository}/${package}/${release}${archive}")
+        download("${url}.sha1" "${work}/sha1")
+        file(READ "${work}/sha1" sha1 LIMIT 40)
+        message(STATUS "${archive}")
+        download("${url}" "${work}/${archive}" EXPECTED_HASH SHA1=${sha1})
+        file(ARCHIVE_EXTRACT INPUT "${work}/${archive}" DESTINATION "${folder}")
+        file(REMOVE "${work}/${archive}")
+    endforeach()
+endforeach()
+file(REMOVE "${work}/sha1" "${work}/Updates.xml")
+
+if(NOT EXISTS "${OUT}/${VERSION}/${KIT}/lib/cmake/Qt6ShaderTools/Qt6ShaderToolsConfig.cmake")
+    message(FATAL_ERROR "No complete Qt in ${OUT}/${VERSION}/${KIT} after unpacking")
+endif()
+message(STATUS "Installed ${OUT}/${VERSION}/${KIT}")

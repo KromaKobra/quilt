@@ -1,6 +1,7 @@
 # Quilt.Themes.Soft: the Soft theme, its look and its font.
-qt_add_library(quiltsoft ${QUILT_LIBRARY_TYPE})
-qt_add_qml_module(quiltsoft
+qt_add_qml_module(quiltsoft ${QUILT_LIBRARY_TYPE}
+    PLUGIN_TARGET quiltsoft${QUILT_PLUGIN_SUFFIX}
+    OUTPUT_TARGETS quiltsoft_parts
     URI Quilt.Themes.Soft
     VERSION 1.0
     IMPORTS Quilt.Style
@@ -13,3 +14,5 @@ qt_add_qml_module(quiltsoft
         fonts/OFL.txt
 )
 target_link_libraries(quiltsoft PRIVATE Qt6::Quick)
+set_property(GLOBAL APPEND PROPERTY QUILT_MODULES quiltsoft)
+set_property(GLOBAL APPEND PROPERTY QUILT_PARTS ${quiltsoft_parts})

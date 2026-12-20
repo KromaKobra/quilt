@@ -2,6 +2,8 @@
 
 [Add Quilt to your application](getting-started.md) to configure CMake or load the
 plugins and create your first themed window. For runnable demos, see [Examples](../examples/README.md).
+To use Quilt without compiling it, take a [prebuilt package](prebuilt.md) from a
+release. [Releasing](releasing.md) is how those are made.
 
 | Module | Guide | API reference |
 | --- | --- | --- |

@@ -2,10 +2,37 @@
 
 [Documentation](README.md) · [Complete QML example](../examples/minimal.qml) · [C++ host](../examples/cpp-host/)
 
-Install the [build dependencies](../README.md#try-it). Choose one integration
-method below. Both compile Quilt's C++ theme engine and shaders.
+For a C++ application, build Quilt with the same Qt and compiler as your app.
+Install the [build dependencies](../README.md#try-it). If your kit matches a
+[prebuilt SDK](prebuilt.md), you can skip compiling Quilt entirely.
 
 ## Embed with CMake
+
+With CMake 3.21+ and Qt 6.8+, add this to your project after `project()`.
+Keep your existing Qt setup and executable declaration if you already have them.
+
+```cmake
+find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 ShaderTools)
+qt_standard_project_setup(REQUIRES 6.8)
+
+include(FetchContent)
+FetchContent_Declare(Quilt
+    GIT_REPOSITORY https://github.com/KromaKobra/quilt.git
+    GIT_TAG v1.0.0
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(Quilt)
+
+qt_add_executable(myapp main.cpp)
+target_link_libraries(myapp PRIVATE Qt6::Quick Quilt::Quilt Quilt::Themes::Quilt)
+```
+
+The first configure downloads the tagged source. For an offline checkout,
+replace the FetchContent block with `add_subdirectory(third_party/quilt)`.
+Use only one integration method. The [first window](#first-window) below shows
+the corresponding QML imports.
+
+### Adding the modules individually
 
 Place the repository at `third_party/quilt/`. In your existing Qt project's
 `CMakeLists.txt`, add the two directories after Qt setup and link the targets

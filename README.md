@@ -41,6 +41,13 @@ Quilt currently has three built-in themes, each with a light and a dark mode, bu
 | :---: | :---: | :---: |
 | ![Controls in the Quilt theme: flat, dark and quiet with a blue accent](docs/img/theme-quilt.png) | ![Controls in the Soft theme: rounded and raised with an orange accent](docs/img/theme-soft.png) | ![Controls in the Bauhaus theme: geometric shapes in red, yellow, blue and black](docs/img/theme-bauhaus.png) |
 
+## Install
+
+[Build Quilt with your app](docs/getting-started.md#embed-with-cmake) using CMake
+FetchContent and the `v1.0.0` tag. For Qt 6.12.1 on Windows x64 (MSVC) or
+Linux x86-64 (GCC), [download an SDK](https://github.com/KromaKobra/quilt/releases)
+and follow the [prebuilt guide](docs/prebuilt.md).
+
 ## Try it
 
 You need **Qt 6.8+** (with Qt Quick, Quick Controls, Quick Shapes, Shader Tools
@@ -139,6 +146,7 @@ Ready to use it in your own project? [Add Quilt to your app](docs/getting-starte
 | --- | --- |
 | See everything Quilt can do | [Examples](examples/README.md) |
 | Add it to my project | [Getting started](docs/getting-started.md) |
+| Use it without compiling it | [Prebuilt packages](docs/prebuilt.md) |
 | Arrange panels and save layouts | [Docking guide](docs/docking.md) |
 | Build an inspector with undo | [Controls guide](docs/controls.md) |
 | Look up a property or signal | [API reference](docs/README.md) |

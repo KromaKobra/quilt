@@ -3,8 +3,12 @@
 # tooltip that docking and controls both draw with. Built from
 # ../CMakeLists.txt. docs/theming.md explains how the pieces fit.
 
-qt_add_library(quiltstyle ${QUILT_LIBRARY_TYPE})
-qt_add_qml_module(quiltstyle
+# Icon.qml imports this file directly. Exporting the script in qmldir makes
+# Qt 6.8 reject applications that import Style through multiple modules.
+set_source_files_properties(Icons.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+qt_add_qml_module(quiltstyle ${QUILT_LIBRARY_TYPE}
+    PLUGIN_TARGET quiltstyle${QUILT_PLUGIN_SUFFIX}
+    OUTPUT_TARGETS quiltstyle_parts
     URI Quilt.Style
     VERSION 1.0
     QML_FILES
@@ -42,6 +46,7 @@ qt_add_shaders(quiltstyle "quiltstyle_shaders"
     BATCHABLE
     GLSL "300es,330"
     PREFIX "/qt/qml/Quilt/Style"
+    OUTPUT_TARGETS quiltstyle_shader_parts
     FILES
         native/shaders/box.vert
         native/shaders/box.frag
@@ -50,4 +55,6 @@ qt_add_shaders(quiltstyle "quiltstyle_shaders"
 )
 
 target_link_libraries(quiltstyle PRIVATE Qt6::Quick Qt6::QuickControls2)
+set_property(GLOBAL APPEND PROPERTY QUILT_MODULES quiltstyle)
+set_property(GLOBAL APPEND PROPERTY QUILT_PARTS ${quiltstyle_parts} ${quiltstyle_shader_parts})
 target_include_directories(quiltstyle PRIVATE native)

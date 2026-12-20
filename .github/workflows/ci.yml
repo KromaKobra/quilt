@@ -1,0 +1,138 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.version.outputs.version }}
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: check
+        name: Check project version and release tag
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^project\(Quilt VERSION ([0-9]+\.[0-9]+\.[0-9]+) LANGUAGES CXX\)$/\1/p' CMakeLists.txt)
+          [[ -n "$version" ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]]
+            tag=${GITHUB_REF_NAME#v}
+            [[ "${tag%%-*}" == "$version" ]] || { echo "Tag must match $version"; exit 1; }
+            version=$tag
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, qt: "6.8.3", kit: gcc_64, sdk: false }
+          - { os: ubuntu-22.04, qt: "6.12.1", kit: gcc_64, sdk: true }
+          - { os: windows-2022, qt: "6.12.1", kit: msvc2022_64, sdk: true }
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build libgl-dev libxkbcommon-dev \
+            libegl1 libfontconfig1 libdbus-1-3
+
+      - name: Build tools (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      # Paths with forward slashes on Windows too, for CMake.
+      - name: SDK paths
+        shell: bash
+        run: |
+          temp="${RUNNER_TEMP//\\//}"
+          {
+            echo "QT_ROOT_DIR=$temp/qt"
+            echo "QT_KIT=$temp/qt/${{ matrix.qt }}/${{ matrix.kit }}"
+            echo "UNPACKED=$temp/package"
+          } >> "$GITHUB_ENV"
+
+      # Arguments are quoted whole: PowerShell splits an unquoted one at a dot.
+      - name: Qt SDK
+        run: >
+          cmake "-DVERSION=${{ matrix.qt }}" "-DKIT=${{ matrix.kit }}"
+          "-DOUT=${{ env.QT_ROOT_DIR }}" -P .github/install-qt.cmake
+
+      - name: Source integration and C++ example
+        if: matrix.qt == '6.8.3'
+        run: |
+          cmake -S tests/package -B build/source -G Ninja -DCMAKE_BUILD_TYPE=Release -DTEST_FETCHCONTENT=ON -DCMAKE_PREFIX_PATH="$QT_KIT"
+          cmake --build build/source
+          ctest --test-dir build/source --output-on-failure --no-tests=error
+          cmake -S examples/cpp-host -B build/host -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$QT_KIT"
+          cmake --build build/host
+
+      - name: Lint and run the QML suite
+        if: runner.os == 'Linux' && matrix.sdk
+        run: QT_BIN="$QT_KIT/bin" CMAKE_GENERATOR=Ninja ./run-tests.sh
+
+      - name: Package
+        if: matrix.sdk
+        run: >
+          cmake "-DQT_DIR=${{ env.QT_KIT }}" "-DVERSION=${{ env.VERSION }}"
+          -P packaging/package.cmake
+
+      - name: Unpack it somewhere else
+        if: matrix.sdk
+        shell: bash
+        run: |
+          zip="$(ls "$PWD"/dist/quilt-*.zip)"
+          mkdir -p "$UNPACKED"
+          cd "$UNPACKED"
+          cmake -E tar xf "$zip"
+          echo "QUILT_PACKAGE=$UNPACKED/$(ls)" >> "$GITHUB_ENV"
+
+      - name: Test with a C++ application
+        if: matrix.sdk
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S tests/package -B build/package-test -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=${{ env.QT_KIT }};${{ env.QUILT_PACKAGE }}"
+          cmake --build build/package-test
+          ctest --test-dir build/package-test --output-on-failure --no-tests=error
+
+      # MSVC applications link the debug libraries in a debug build.
+      - name: Test with a debug C++ application (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cmake -S tests/package -B build/package-test-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_PREFIX_PATH=${{ env.QT_KIT }};${{ env.QUILT_PACKAGE }}"
+          cmake --build build/package-test-debug
+          ctest --test-dir build/package-test-debug --output-on-failure --no-tests=error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.sdk
+        with:
+          name: sdk-${{ matrix.kit }}-qt${{ matrix.qt }}
+          path: dist/*.zip
+          if-no-files-found: error

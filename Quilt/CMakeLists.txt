@@ -25,6 +25,14 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 ShaderTools)
 if(NOT QUILT_LIBRARY_TYPE)
     set(QUILT_LIBRARY_TYPE STATIC)
 endif()
+# A static module is a library and a small plugin target that registers it. A
+# loadable one is a single library that is its own plugin: split in two, the
+# plugin depends on a library beside it, which Windows doesn't look for there.
+if(QUILT_LIBRARY_TYPE STREQUAL "STATIC")
+    set(QUILT_PLUGIN_SUFFIX plugin)
+else()
+    set(QUILT_PLUGIN_SUFFIX "")
+endif()
 
 if(QT_KNOWN_POLICY_QTP0001)
     qt_policy(SET QTP0001 NEW)      # resources under :/qt/qml, on the default import path
@@ -41,8 +49,9 @@ add_subdirectory(Params)
 set_source_files_properties(DockManager.qml DockStack.qml SplitHandles.qml
     PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
 
-qt_add_library(quilt ${QUILT_LIBRARY_TYPE})
-qt_add_qml_module(quilt
+qt_add_qml_module(quilt ${QUILT_LIBRARY_TYPE}
+    PLUGIN_TARGET quilt${QUILT_PLUGIN_SUFFIX}
+    OUTPUT_TARGETS quilt_parts
     URI Quilt
     VERSION 1.0
     IMPORTS Quilt.Style
@@ -59,6 +68,13 @@ qt_add_qml_module(quilt
 )
 
 target_link_libraries(quilt PRIVATE Qt6::Quick)
+set_property(GLOBAL APPEND PROPERTY QUILT_MODULES quilt)
+set_property(GLOBAL APPEND PROPERTY QUILT_PARTS ${quilt_parts})
+
+# The names below are for linking; loadable plugins are found by import path.
+if(NOT QUILT_LIBRARY_TYPE STREQUAL "STATIC")
+    return()
+endif()
 
 # Linking a plugin target registers its module with the QML engine; no
 # Q_IMPORT_QML_PLUGIN is needed.
@@ -82,3 +98,6 @@ add_library(Quilt::Params ALIAS quilt_params)
 add_library(quilt_all INTERFACE)
 target_link_libraries(quilt_all INTERFACE quilt_docking quilt_controls quilt_params)
 add_library(Quilt::Quilt ALIAS quilt_all)
+
+set_property(GLOBAL APPEND PROPERTY QUILT_NAMES
+    quilt_docking quilt_style quilt_controls quilt_params quilt_all)
