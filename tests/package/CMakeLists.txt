@@ -48,4 +48,9 @@ if(WIN32)
     # Qt's DLLs, and nothing of Quilt's.
     set_tests_properties(${tests} PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # The executable's RUNPATH doesn't extend to dependencies of dlopen'd
+    # plugins. Use the selected Qt kit, never the Quilt build directory.
+    set_tests_properties(${tests} PROPERTIES
+        ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::QuickControls2>")
 endif()

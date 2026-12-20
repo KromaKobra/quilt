@@ -75,6 +75,23 @@ For a quick check, run `qml -I /path/to/sdk/qml examples/minimal.qml` from
 the matching source checkout. The same path works with `qmllint -I`. Ship
 the complete `qml/Quilt` tree so dependent modules and themes are available.
 
+On Linux, `-I` tells the QML engine where to find Quilt. The system loader
+also needs to find Qt's shared libraries, including `libQt6QuickControls2.so.6`.
+For a Qt kit installed outside the system search path, launch the example
+with a process-local library path. Adjust both paths to your installation.
+
+```sh
+kit="$HOME/Qt/6.12.1/gcc_64"
+sdk="$HOME/quilt-1.0.0-qt6.12.1-linux-x86_64"
+LD_LIBRARY_PATH="$kit/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    "$kit/bin/qml" -I "$sdk/qml" examples/minimal.qml
+```
+
+Use the same environment for a C++ host running from that kit. For a
+distributed application, deploy the matching Qt libraries and configure
+their lookup in your application bundle or launcher. Avoid setting a
+system-wide Qt library path.
+
 For a Python host using a compatible PySide6 runtime, set the path before
 loading your entry point. This integration is outside the CI test matrix.
 
