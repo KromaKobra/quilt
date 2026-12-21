@@ -26,6 +26,7 @@ T.TextField {
     property int elide: Text.ElideRight     // how text that doesn't fit is cut while idle
     property bool search: false             // a search field: a leading glyph and a clear button
     property bool flat: false               // no fill or ring of its own; for use inside another control
+    property string styleName               // a field style of the theme's own (a PartStyle of that name)
 
     // ---- parameter state: the same members on every value control. See
     // ValueEdit.qml and docs/controls.md for what each one does.
@@ -161,6 +162,7 @@ T.TextField {
 
     background: FieldFrame {
         theme: control.theme
+        name: control.styleName
         hovered: control.hovered
         focused: control.activeFocus && !control.flat
         invalid: (edit.invalid || (control._dirty && !control.acceptableInput)) && !control.flat

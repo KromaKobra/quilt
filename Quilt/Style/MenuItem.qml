@@ -5,6 +5,10 @@ import QtQuick.Templates as T
 // One row of a Menu. Shows the action's shortcut at the right, a tick when
 // checked, and an arrow when it opens a submenu.
 //
+// `styleName` asks for a row style of the theme's own (a PartStyle of that
+// name in its Look, "dangerMenuItem" say); the label, tick and arrow then
+// take its ink. A theme without one draws the row as usual.
+//
 // Built on T.MenuItem (the Qt Quick template), which supplies the behaviour:
 // `text`, `checkable`, `checked`, `subMenu`, `highlighted`, `action`, and
 // the `triggered()` and `toggled()` signals. This file draws the row.
@@ -18,10 +22,13 @@ T.MenuItem {
     property string shortcutText: shortcut.nativeText
     // Set by Menu: room for the tick, when any row of the menu can be ticked.
     property real leadingWidth: 0
+    property string styleName                   // a row style of the theme's own
 
     // "&File" marks F as the mnemonic letter (Alt+F). The regular expression
     // /&(.)/g finds each & and the character after it; "$1" keeps the character.
     readonly property string _label: control.text.replace(/&(.)/g, "$1")     // drop mnemonic markers
+    // Under a style of the theme's own, the label, tick and arrow take its ink.
+    readonly property bool _inked: face.named && control.enabled
 
     // The standard template sizing rule (see Menu.qml).
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
@@ -48,7 +55,7 @@ T.MenuItem {
             font: control.font
             renderType: control.theme.type.textRenderType
             elide: Text.ElideRight
-            color: control.enabled ? control.theme.palette.text : control.theme.palette.textTertiary
+            color: control._inked ? face.ink : control.enabled ? control.theme.palette.text : control.theme.palette.textTertiary
         }
         // The shortcut, dimmed and smaller. Hidden on rows that open a sub-menu.
         Text {
@@ -70,7 +77,7 @@ T.MenuItem {
         x: 8
         y: Math.round((control.height - height) / 2)
         name: "check"
-        color: control.enabled ? control.theme.palette.text : control.theme.palette.textTertiary
+        color: control._inked ? face.ink : control.enabled ? control.theme.palette.text : control.theme.palette.textTertiary
         visible: control.checked
     }
 
@@ -82,15 +89,17 @@ T.MenuItem {
         y: Math.round((control.height - height) / 2)
         name: "chevron-right"
         size: 10
-        color: control.enabled ? control.theme.palette.textSecondary : control.theme.palette.textTertiary
+        color: control._inked ? face.ink : control.enabled ? control.theme.palette.textSecondary : control.theme.palette.textTertiary
         visible: !!control.subMenu
     }
 
     // The highlight behind the row under the pointer or keyboard selection.
     background: Part {
+        id: face
         implicitWidth: 120
         implicitHeight: 0
         kind: Part.Item
+        name: control.styleName
         theme: control.theme
         hovered: control.highlighted && control.enabled
     }

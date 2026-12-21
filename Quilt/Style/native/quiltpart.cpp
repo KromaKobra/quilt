@@ -127,9 +127,11 @@ void QuiltPart::connectTheme()
         disconnect(c);
     m_themeConnections.clear();
     QuiltPartStyle *style = nullptr;
+    bool named = false;
     if (m_theme) {
         // A custom kind the theme styles; otherwise the built-in kind's style.
         style = m_theme->look()->named(m_name);
+        named = style != nullptr;
         if (!style)
             style = m_theme->look()->style(m_kind);
         m_themeConnections << connect(m_theme->palette(), &QuiltPalette::changed, this, [this] { restyle(); });
@@ -139,9 +141,14 @@ void QuiltPart::connectTheme()
         });
         m_themeConnections << connect(m_theme->look(), &QuiltLook::changed, this, &QuiltPart::connectTheme);
     }
+    if (m_named != named) {
+        m_named = named;
+        m_styleChanged = true;
+    }
     if (m_style != style) {
         disconnect(m_styleConnection);
         m_style = style;
+        m_styleChanged = true;
         if (style)
             m_styleConnection = connect(style, &QuiltPartStyle::changed, this, [this] {
                 restyle();
@@ -258,7 +265,9 @@ void QuiltPart::restyle(bool animate)
                      : m_theme ? m_theme->palette()->text() : QColor(Qt::black);
     const QColor fill = r.fill.isValid() ? r.fill
                       : r.material ? r.material->fill() : QColor(Qt::transparent);
-    const bool changed = ink != m_ink || fill != m_fill;
+    // A new style is news even when its colours are the same.
+    const bool changed = ink != m_ink || fill != m_fill || m_styleChanged;
+    m_styleChanged = false;
     m_ink = ink;
     m_fill = fill;
 

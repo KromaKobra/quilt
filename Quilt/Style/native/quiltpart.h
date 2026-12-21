@@ -69,6 +69,9 @@ class QuiltPart : public QuiltBox
 
     // What the style resolved to, for the part's contents and painter.
     Q_PROPERTY(QuiltPartStyle *style READ style NOTIFY lookChanged)
+    // Whether the theme has a style of this `name`, so the part draws with
+    // it rather than as its `kind`.
+    Q_PROPERTY(bool named READ named NOTIFY lookChanged)
     Q_PROPERTY(QColor ink READ ink NOTIFY lookChanged)       // text and glyphs on the part
     Q_PROPERTY(QColor fill READ fill NOTIFY lookChanged)     // the face's colour
     Q_PROPERTY(qreal squish READ squish NOTIFY squishChanged)    // the face's scale now, spring included
@@ -124,6 +127,7 @@ public:
     void setRingOffset(qreal o);
 
     QuiltPartStyle *style() const { return m_style; }
+    bool named() const { return m_named; }
     QColor ink() const { return m_ink; }
     QColor fill() const { return m_fill; }
     qreal squish() const { return m_squish; }
@@ -181,6 +185,8 @@ private:
     bool m_complete = false;
 
     QPointer<QuiltPartStyle> m_style;
+    bool m_named = false;
+    bool m_styleChanged = false;    // since lookChanged was last emitted
     QColor m_ink, m_fill;
     Override m_face;
 

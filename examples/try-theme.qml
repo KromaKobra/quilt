@@ -40,6 +40,7 @@ QtObject {
             driven: "#6b46c1"
             error: "#b42318"
             warning: "#8a5a00"
+            success: "#2f6f3e"
         }
 
         // Square-ish corners, slower and gentler motion.

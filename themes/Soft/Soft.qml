@@ -48,6 +48,7 @@ ThemeSpec {
         driven: "#7b5cf0"
         error: "#e5484d"
         warning: "#b8730a"
+        success: "#23894c"
         danger: "#ff5f57"
         selection: "#29ff5f2e"
         textSelection: "#4dff5f2e"
@@ -77,6 +78,7 @@ ThemeSpec {
         driven: "#a68cff"
         error: "#ff6b6f"
         warning: "#e0a53a"
+        success: "#4fcf8a"
         danger: "#ff5f57"
         selection: "#33ff7a45"
         textSelection: "#59ff7a45"
@@ -101,6 +103,11 @@ ThemeSpec {
         tabHeight: 44
         titleBarHeight: 46
         gap: 22                     // room for two panels' shadows
+        spacingTiny: 4
+        spacingSmall: 8
+        spacing: 12
+        spacingLarge: 18
+        spacingHuge: 28
         dockMargin: 18              // and for a panel's shadow at the window's edge
         panelPadding: 18
         gutter: 18
@@ -125,6 +132,7 @@ ThemeSpec {
         durationFast: 110
         duration: 200
         durationLayout: 260
+        durationSlow: 360
         easing: Easing.OutCubic
         // Soft rubber: quick to give, with a little bounce on the way back.
         springFrequency: 4.2

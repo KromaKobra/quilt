@@ -6,6 +6,8 @@
 # Icon.qml imports this file directly. Exporting the script in qmldir makes
 # Qt 6.8 reject applications that import Style through multiple modules.
 set_source_files_properties(Icons.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+# Only Icon makes these.
+set_source_files_properties(IconFill.qml PROPERTIES QT_QML_INTERNAL_TYPE TRUE)
 qt_add_qml_module(quiltstyle ${QUILT_LIBRARY_TYPE}
     PLUGIN_TARGET quiltstyle${QUILT_PLUGIN_SUFFIX}
     OUTPUT_TARGETS quiltstyle_parts
@@ -19,6 +21,7 @@ qt_add_qml_module(quiltstyle ${QUILT_LIBRARY_TYPE}
         Spinner.qml
         WindowOverlay.qml
         Icon.qml
+        IconFill.qml
         Icons.js
         Menu.qml
         MenuItem.qml
@@ -34,6 +37,7 @@ qt_add_qml_module(quiltstyle ${QUILT_LIBRARY_TYPE}
         native/quiltbox.h native/quiltbox.cpp
         native/quiltcorners.h native/quiltcorners.cpp
         native/quilttokens.h native/quilttokens.cpp
+        native/quilttextstyle.h native/quilttextstyle.cpp
         native/quiltpartstyle.h native/quiltpartstyle.cpp
         native/quilttheme.h native/quilttheme.cpp
         native/quiltpart.h native/quiltpart.cpp

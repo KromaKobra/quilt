@@ -1,10 +1,16 @@
 .pragma library
 
-// Shared glyph table used by Icon.qml.
+// Shared glyph table used by Icon.qml, and the converter for a theme's own
+// glyphs.
 //
 // Quilt's glyphs: SVG path data on a 12 x 12 grid, drawn as 1.3 px strokes
 // with round caps and joins. One shared table, so an Icon costs no more
 // than its path.
+//
+// A theme's glyphs (Typography.icons) are path data too, or SVG markup with
+// strokes and fills, on the theme's grid (Typography.iconGrid). Each is
+// turned into one stroke path and one fill path the first time an Icon
+// draws it, and kept: every Icon that draws it shares the result.
 
 // Glyph name -> SVG path. Coordinates are on a 12 x 12 grid. In SVG path
 // data, `M x y` moves the pen, `L x y` draws a line to a point, `H x` / `V y`
@@ -71,20 +77,274 @@ const paths = {
     "layers": "M 6 1.8 L 10.5 4.2 L 6 6.6 L 1.5 4.2 Z M 1.5 6.8 L 6 9.2 L 10.5 6.8"
 };
 
-// Glyphs made of dots need a heavier stroke to read at all.
+// Glyphs made of dots need a heavier stroke to read at all. (Path data
+// only: a glyph in markup says itself what is filled.)
 const dotted = { "more": true, "grip": true };
 
-// Returns the path for `name`, or "" for an unknown name. `overrides` is a
-// theme's own name → path table (Typography.icons) and wins over Quilt's.
-function path(name, overrides) {
-    // `hasOwnProperty.call(obj, name)` asks "does obj itself have this key?". A
-    // plain `obj[name]` would also find built-in names such as "toString".
-    if (overrides && Object.prototype.hasOwnProperty.call(overrides, name))
-        return overrides[name];
-    return Object.prototype.hasOwnProperty.call(paths, name) ? paths[name] : "";
+// `hasOwnProperty.call(obj, name)` asks "does obj itself have this key?". A
+// plain `obj[name]` would also find built-in names such as "toString".
+function has(table, name) {
+    return Object.prototype.hasOwnProperty.call(table, name);
 }
 
-// The names of every built-in glyph.
-function names() {
-    return Object.keys(paths);
+// What an Icon draws: one path stroked and one filled, on a grid of `grid`
+// units. `dots`: path data in which dots need the heavier stroke.
+const nothing = { stroke: "", fill: "", grid: 12, dots: false };
+
+// Every glyph converted so far, by grid and source: { stroke, fill, grid,
+// dots }, or null for one that was refused.
+const converted = {};
+
+// Quilt's own glyphs, by name, as they are drawn.
+const quiltGlyphs = {};
+
+function quiltGlyph(name) {
+    if (!has(paths, name))
+        return nothing;
+    if (!has(quiltGlyphs, name))
+        quiltGlyphs[name] = convert(paths[name], 12, name);
+    return quiltGlyphs[name];
+}
+
+// What each theme's Typography (`type`) draws: its icons and grid, its
+// glyphs by name as Icons ask for them, and the list of names. Kept until
+// its icons or grid change (its revision counts both), and only while the
+// type exists (a WeakMap). Icons re-ask on every theme change, so this is
+// what keeps a mode switch cheap.
+const themes = new WeakMap();   // type -> { revision, icons, grid, glyphs, names }
+
+function themeOf(type) {
+    // Reading the revision also makes the binding that called follow the
+    // type's icons.
+    const revision = type._iconsRevision;
+    let theme = themes.get(type);
+    if (!theme || theme.revision !== revision) {
+        theme = { revision: revision, icons: type.icons, grid: type.iconGrid > 0 ? type.iconGrid : 12,
+                  glyphs: {}, names: null };
+        themes.set(type, theme);
+    }
+    return theme;
+}
+
+// The glyph an Icon draws for `name` under a theme's Typography (`type`):
+// the theme's own drawing of it (path data or markup on its grid), if it
+// has one Quilt can draw; otherwise Quilt's. Converted once and shared.
+function glyph(name, type) {
+    if (!type)
+        return quiltGlyph(name);
+    const theme = themeOf(type);
+    if (!has(theme.glyphs, name)) {
+        const own = has(theme.icons, name) ? theme.icons[name] : "";
+        // A refused drawing (warned about once) gives way to Quilt's.
+        theme.glyphs[name] = (own && convert(own, theme.grid, name)) || quiltGlyph(name);
+    }
+    return theme.glyphs[name];
+}
+
+// A glyph from an Icon's own `path`: path data on the 12-unit grid, used as
+// it is (not kept: an application's paths may be made on the fly).
+function custom(path) {
+    return { stroke: path, fill: "", grid: 12, dots: false };
+}
+
+// The names of every glyph: Quilt's, then those only the theme draws. Made
+// once for each theme and shared (frozen: it can't be changed by accident).
+const quiltNames = Object.freeze(Object.keys(paths));
+
+function names(type) {
+    if (!type)
+        return quiltNames;
+    const theme = themeOf(type);
+    if (!theme.names) {
+        const own = Object.keys(theme.icons).filter(name => !has(paths, name));
+        theme.names = own.length > 0 ? Object.freeze(quiltNames.concat(own)) : quiltNames;
+    }
+    return theme.names;
+}
+
+// ---- Conversion ---------------------------------------------------------
+
+function convert(source, grid, name) {
+    const key = grid + " " + source;
+    if (has(converted, key))
+        return converted[key];
+    let result = null;
+    const text = String(source).trim();
+    if (text.charAt(0) !== "<") {
+        result = { stroke: text, fill: "", grid: grid, dots: has(dotted, name) };
+    } else {
+        const shapes = fromMarkup(text);
+        if (typeof shapes === "string")
+            console.warn("Quilt: the icon \"" + name + "\" can't be drawn: " + shapes);
+        else
+            result = { stroke: shapes.stroke, fill: shapes.fill, grid: grid, dots: false };
+    }
+    converted[key] = result;
+    return result;
+}
+
+// The shapes markup may hold, and the attributes each may have besides
+// `fill` and `stroke`.
+const shapeAttributes = {
+    "path": ["d"],
+    "circle": ["cx", "cy", "r"],
+    "ellipse": ["cx", "cy", "rx", "ry"],
+    "rect": ["x", "y", "width", "height", "rx", "ry"],
+    "line": ["x1", "y1", "x2", "y2"],
+    "polyline": ["points"],
+    "polygon": ["points"]
+};
+
+// Markup -> { stroke, fill }: the path data of the shapes that are
+// stroked, and of those that are filled. Or a string: why it was refused.
+//
+// Each shape is stroked unless it says stroke="none", and filled when it
+// says fill="currentColor". Nothing else is accepted (a transform, a
+// gradient, a colour of its own, a group): every glyph takes its icon's
+// colour and nothing more.
+function fromMarkup(text) {
+    // A comment, a closing tag (1: its name), or an opening or self-closing
+    // tag (2: its name, 3: its attributes, 4: "/" when it closes itself).
+    const tags = /<!--[\s\S]*?-->|<\/\s*([A-Za-z][\w:-]*)\s*>|<([A-Za-z][\w:-]*)((?:\s+[^\s=\/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+    const stroke = [], fill = [];
+    let open = "", at = 0, m;
+    while ((m = tags.exec(text)) !== null) {
+        const between = text.slice(at, m.index).trim();
+        if (between !== "")
+            return "unexpected \"" + between + "\"";
+        at = tags.lastIndex;
+        if (m[1] !== undefined) {
+            if (m[1] !== open)
+                return "</" + m[1] + "> closes nothing";
+            open = "";
+        } else if (m[2] !== undefined) {
+            if (open !== "")
+                return "<" + m[2] + "> inside <" + open + ">";
+            const shape = shapeOf(m[2], m[3]);
+            if (typeof shape === "string")
+                return shape;
+            if (shape.path !== "") {
+                if (shape.stroked)
+                    stroke.push(shape.path);
+                if (shape.filled)
+                    fill.push(shape.path);
+            }
+            if (m[4] !== "/")
+                open = m[2];
+        }
+    }
+    const rest = text.slice(at).trim();
+    if (rest !== "")
+        return "unexpected \"" + rest + "\"";
+    if (open !== "")
+        return "<" + open + "> is never closed";
+    return { stroke: stroke.join(" "), fill: fill.join(" ") };
+}
+
+// One element -> { path, stroked, filled }, or why it was refused.
+function shapeOf(tag, attributeText) {
+    if (!has(shapeAttributes, tag))
+        return "<" + tag + "> isn't a shape Quilt draws (path, circle, ellipse, rect, line, polyline, polygon)";
+    const allowed = shapeAttributes[tag];
+    const a = {};
+    const pairs = /([^\s=\/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let p;
+    while ((p = pairs.exec(attributeText)) !== null) {
+        const key = p[1], value = (p[2] !== undefined ? p[2] : p[3]).trim();
+        if (key === "fill" || key === "stroke") {
+            if (value !== "currentColor" && value !== "none")
+                return key + "=\"" + value + "\": a glyph takes its icon's colour (currentColor or none)";
+        } else if (allowed.indexOf(key) < 0) {
+            return "<" + tag + "> can't have " + key;
+        }
+        a[key] = value;
+    }
+    const shape = { path: "", stroked: a.stroke !== "none", filled: a.fill === "currentColor" };
+
+    // A number attribute; a missing one is `fallback`. NaN: not a number.
+    const num = (key, fallback) => {
+        if (a[key] === undefined)
+            return fallback;
+        return /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(a[key]) ? Number(a[key]) : NaN;
+    };
+    const bad = values => {
+        for (const key of Object.keys(values))
+            if (isNaN(values[key]))
+                return tag + " " + key + "=\"" + a[key] + "\" isn't a number";
+        return "";
+    };
+
+    if (tag === "path") {
+        const d = (a.d || "").trim();
+        if (!/^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]*$/.test(d))
+            return "path d=\"" + d + "\" isn't path data";
+        if (d === "")
+            return shape;
+        if (d.charAt(0) !== "M" && d.charAt(0) !== "m")
+            return "path d=\"" + d + "\" must start with a move (M or m)";
+        // Joined to other shapes, a leading relative move would start from where
+        // the last one ended; from the origin, it means what it says.
+        shape.path = d.charAt(0) === "m" ? "M 0 0 " + d : d;
+    } else if (tag === "circle" || tag === "ellipse") {
+        const v = { cx: num("cx", 0), cy: num("cy", 0) };
+        if (tag === "circle") {
+            v.r = num("r", 0);
+        } else {
+            // One radius given: the other is the same (SVG's "auto").
+            v.rx = num("rx", a.ry !== undefined ? num("ry", 0) : 0);
+            v.ry = num("ry", a.rx !== undefined ? v.rx : 0);
+        }
+        const why = bad(v);
+        if (why !== "")
+            return why;
+        const rx = tag === "circle" ? v.r : v.rx, ry = tag === "circle" ? v.r : v.ry;
+        if (rx <= 0 || ry <= 0)
+            return shape;   // SVG draws nothing
+        // Four quarter arcs, clockwise from the right, as SVG draws one.
+        const arc = (x, y) => "A " + f(rx) + " " + f(ry) + " 0 0 1 " + f(x) + " " + f(y);
+        shape.path = "M " + f(v.cx + rx) + " " + f(v.cy) + " " + arc(v.cx, v.cy + ry) + " "
+                   + arc(v.cx - rx, v.cy) + " " + arc(v.cx, v.cy - ry) + " " + arc(v.cx + rx, v.cy) + " Z";
+    } else if (tag === "rect") {
+        const v = { x: num("x", 0), y: num("y", 0), width: num("width", 0), height: num("height", 0) };
+        v.rx = num("rx", a.ry !== undefined ? num("ry", 0) : 0);
+        v.ry = num("ry", a.rx !== undefined ? v.rx : 0);
+        const why = bad(v);
+        if (why !== "")
+            return why;
+        if (v.width <= 0 || v.height <= 0)
+            return shape;
+        const rx = Math.min(Math.max(v.rx, 0), v.width / 2), ry = Math.min(Math.max(v.ry, 0), v.height / 2);
+        const x0 = v.x, y0 = v.y, x1 = v.x + v.width, y1 = v.y + v.height;
+        if (rx <= 0 || ry <= 0) {
+            shape.path = "M " + f(x0) + " " + f(y0) + " H " + f(x1) + " V " + f(y1) + " H " + f(x0) + " Z";
+        } else {
+            const arc = (x, y) => " A " + f(rx) + " " + f(ry) + " 0 0 1 " + f(x) + " " + f(y);
+            shape.path = "M " + f(x0 + rx) + " " + f(y0) + " H " + f(x1 - rx) + arc(x1, y0 + ry)
+                       + " V " + f(y1 - ry) + arc(x1 - rx, y1) + " H " + f(x0 + rx) + arc(x0, y1 - ry)
+                       + " V " + f(y0 + ry) + arc(x0 + rx, y0) + " Z";
+        }
+    } else if (tag === "line") {
+        const v = { x1: num("x1", 0), y1: num("y1", 0), x2: num("x2", 0), y2: num("y2", 0) };
+        const why = bad(v);
+        if (why !== "")
+            return why;
+        shape.path = "M " + f(v.x1) + " " + f(v.y1) + " L " + f(v.x2) + " " + f(v.y2);
+    } else {
+        const list = (a.points || "").trim();
+        const numbers = list === "" ? [] : list.split(/[\s,]+/);
+        if (numbers.length % 2 !== 0 || numbers.some(n => !/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(n)))
+            return tag + " points=\"" + list + "\" isn't a list of x, y pairs";
+        if (numbers.length < 4)
+            return shape;
+        let path = "M " + f(Number(numbers[0])) + " " + f(Number(numbers[1]));
+        for (let i = 2; i < numbers.length; i += 2)
+            path += " L " + f(Number(numbers[i])) + " " + f(Number(numbers[i + 1]));
+        shape.path = tag === "polygon" ? path + " Z" : path;
+    }
+    return shape;
+}
+
+// A coordinate as path data, rounded so sums like 0.1 + 0.2 stay short.
+function f(n) {
+    return String(Math.round(n * 1e4) / 1e4);
 }

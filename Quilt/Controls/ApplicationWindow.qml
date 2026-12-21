@@ -1,3 +1,5 @@
+// The scrim below is a Component that reads this window's theme by id.
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import Quilt.Style
@@ -74,9 +76,12 @@ T.ApplicationWindow {
         }
     }
 
-    // Behind a modal popup the window is dimmed; behind others, nothing.
-    T.Overlay.modal: Rectangle { color: Theme.alpha(Theme.palette.canvas, 0.6) }
-    T.Overlay.modeless: Item { }
+    // Behind a modal popup the window is dimmed with the theme's scrim;
+    // behind others, nothing. Popups take this from the window's overlay item
+    // (T.Overlay.overlay) unless they set their own T.Overlay.modal; the
+    // window's own T.Overlay.modal is never read.
+    Component.onCompleted: T.Overlay.overlay.modal = scrim
+    Component { id: scrim; Rectangle { color: window.theme.palette.scrim } }
 
     // A theme's overlay painter, if any (see Quilt/Style/WindowOverlay.qml).
     WindowOverlay { }

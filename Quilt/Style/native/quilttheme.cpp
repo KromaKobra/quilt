@@ -148,10 +148,17 @@ QuiltThemeInstance::QuiltThemeInstance(QuiltThemeSpec *spec, QuiltThemeSpec *fee
             }
         }
     }
-    if (!m_look)
+    if (!m_look) {
+        // Nothing styled, but the standard text styles still read the theme's type.
         m_look = new QuiltLook(this);
-    else
+        m_look->setPalette(m_palette);
+        m_look->setTokens(m_tokens);
+        m_look->setMetrics(m_metrics);
+        m_look->setType(m_type);
+        m_look->setDark(m_dark);
+    } else {
         m_look->setParent(this);
+    }
     QQmlEngine::setObjectOwnership(m_look, QQmlEngine::CppOwnership);
 }
 
@@ -184,12 +191,15 @@ void QuiltTheme::setSpec(QuiltThemeSpec *spec)
 {
     if (m_spec == spec)
         return;
+    // Only the connections made for the current spec: the one that drops its
+    // instances when it goes (see resolve) holds while any are cached.
     if (m_spec)
-        disconnect(m_spec, nullptr, this, nullptr);
+        disconnect(m_spec, &QuiltThemeSpec::lookChanged, this, &QuiltTheme::invalidate);
+    disconnect(m_specGone);
     m_spec = spec;
     if (spec) {
         connect(spec, &QuiltThemeSpec::lookChanged, this, &QuiltTheme::invalidate);
-        connect(spec, &QObject::destroyed, this, [this, spec] {
+        m_specGone = connect(spec, &QObject::destroyed, this, [this, spec] {
             emit specChanged();
             drop(spec);
         });
@@ -265,6 +275,9 @@ QuiltThemeInstance *QuiltTheme::resolve(QuiltThemeSpec *spec, bool dark, const Q
     auto *instance = new QuiltThemeInstance(spec, m_feel, effective, overrides, this);
     QQmlEngine::setObjectOwnership(instance, QQmlEngine::CppOwnership);
     m_cache.insert(key, instance);
+    for (QuiltThemeSpec *from : { spec, m_feel.data() })
+        if (from)
+            connect(from, &QObject::destroyed, this, &QuiltTheme::forget, Qt::UniqueConnection);
     return instance;
 }
 
@@ -305,6 +318,16 @@ void QuiltTheme::drop(const QObject *spec)
     emit invalidated();
     for (QuiltThemeInstance *i : std::as_const(old))
         i->deleteLater();
+}
+
+void QuiltTheme::forget(QObject *spec)
+{
+    for (const QuiltThemeInstance *i : std::as_const(m_cache)) {
+        if (i->builtFrom(spec)) {
+            drop(spec);
+            return;
+        }
+    }
 }
 
 void QuiltTheme::invalidate()

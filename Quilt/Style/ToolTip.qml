@@ -8,11 +8,17 @@ import QtQuick.Templates as T
 //
 // Usually created through Tip.qml (so it only exists while needed). Built on
 // T.ToolTip, the Qt Quick template, which handles the delay and showing.
+//
+// `styleName` asks for a tooltip style of the theme's own (a PartStyle of
+// that name in its Look); the text then takes its ink. A theme without one
+// draws the tooltip as usual.
 T.ToolTip {
     id: control
 
     // The theme this control draws in: the ThemeScope it sits in.
     readonly property ThemeInstance theme: ThemeScope.instance
+
+    property string styleName     // a tooltip style of the theme's own
 
     property bool _below: false   // internal: no room above the parent, so show below it
     property double _closedAt: 0
@@ -42,7 +48,7 @@ T.ToolTip {
 
     contentItem: Text {
         text: control.text
-        color: control.theme.palette.text
+        color: face.named ? face.ink : control.theme.palette.text
         font.family: control.theme.type.fontFamily
         font.pixelSize: control.theme.type.fontSizeSmall
         renderType: control.theme.type.textRenderType
@@ -52,7 +58,9 @@ T.ToolTip {
     }
 
     background: Part {
+        id: face
         kind: Part.ToolTip
+        name: control.styleName
         theme: control.theme
     }
 }

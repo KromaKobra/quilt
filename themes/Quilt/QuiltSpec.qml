@@ -33,6 +33,7 @@ ThemeSpec {
         driven: "#6f4ad3"
         error: "#c92f3a"
         warning: "#946000"
+        success: "#1f7a3d"
     }
 
     dark: Colors {
@@ -53,6 +54,7 @@ ThemeSpec {
         driven: "#a98bf5"
         error: "#f0616d"
         warning: "#e0a53a"
+        success: "#3fbf73"
     }
 
     metrics {

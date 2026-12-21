@@ -83,6 +83,7 @@ Qt's `TextField`, plus:
 | `elide` | `int` | `Text.ElideRight` | How text that doesn't fit is cut while idle; `ElideMiddle` for paths |
 | `search` | `bool` | `false` | A leading glyph and a clear button |
 | `flat` | `bool` | `false` | No fill or ring |
+| `styleName` | `string` | | A field style of the theme's own ([named part style](style.md#your-own-kinds-of-part)); a theme without it draws the usual field |
 
 Enter or clicking away applies; Esc restores. A `validator` that refuses the text shows the invalid ring; text that can't be accepted is dropped when focus leaves.
 
@@ -94,6 +95,7 @@ Enter or clicking away applies; Esc restores. A `validator` that refuses the tex
 | `minimumLines`, `maximumLines` | `int` | `3`, `8` | It grows between these, then scrolls |
 | `live` | `bool` | `false` | |
 | `editing` | `bool` *ro* | | |
+| `styleName` | `string` | | As TextField's |
 
 Enter adds a line; Ctrl+Enter or clicking away applies; Esc restores. The wheel scrolls its text only while it has focus.
 
@@ -122,6 +124,7 @@ Qt's `ComboBox`, plus:
 | `filterThreshold` | `int` | `12` | With more options than this, typing in the open list filters it |
 | `filterable` | `bool` *ro* | | |
 | `filterText` | `string` *ro* | | |
+| `styleName` | `string` | | As TextField's |
 
 Options are strings, or objects `{ text, value, icon, color, enabled }` (no `textRole`/`valueRole` needed). `icon` is an Icon name, `color` shows a chip, `enabled: false` greys an option out, and `{ separator: true }` draws a line. The arrow keys skip what can't be chosen. In the open list, Enter or Space chooses the highlighted option; the first Esc clears a filter and the next closes the list.
 
@@ -250,9 +253,11 @@ Method `toggle()`.
 
 `Button` is Qt's `Button` plus `primary` (the one main action of a view, in the accent colour) and `iconName`. `IconButton` is a square `AbstractButton` with `iconName` or `iconPath`, `tip` (always give one), and `color` for the glyph at rest. Checkable buttons follow their binding after a click, like checkable actions.
 
+Both take `styleName`: a button style of the theme's own, a [named part style](style.md#your-own-kinds-of-part) such as `"dangerButton"`. The button draws with it, and its label and glyph take the style's `ink`; under a theme without it, the button looks as it does without one.
+
 ## ScrollBar, ProgressBar, BusyIndicator, Label
 
-Qt's APIs. `ScrollBar` is an overlay, hidden at rest, with a thumb never shorter than 24 px; `policy: ScrollBar.AlwaysOn` keeps it shown. `ProgressBar` eases between values and has an indeterminate mode, animated on the render thread. `BusyIndicator` adds `delay` (400 ms before it appears), `color`, and `showing` *ro*; once shown it stays at least 300 ms. `Label` adds `dim` for the secondary text colour.
+Qt's APIs. `ScrollBar` is an overlay, hidden at rest, with a thumb never shorter than 24 px; `policy: ScrollBar.AlwaysOn` keeps it shown. `ProgressBar` eases between values and has an indeterminate mode, animated on the render thread. `BusyIndicator` adds `delay` (400 ms before it appears), `color`, and `showing` *ro*; once shown it stays at least 300 ms. `Label` adds `dim` for the secondary text colour, and `textStyle`: the name of one of the theme's [text styles](style.md#text-styles) (`body`, `secondary`, `caption`, `title`, or the theme's own), which sets its font and colour. Disabled, a label is drawn in `textTertiary` whatever its style.
 
 ## ApplicationWindow, TitleBar, MenuBar
 

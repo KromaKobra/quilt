@@ -252,6 +252,10 @@ private:
     void invalidate();
     // Drops the instances made from a spec that is going away.
     void drop(const QObject *spec);
+    // A spec that built instances is gone: drop them. Instances are cached
+    // by the spec's address, and a new spec made at the same address must
+    // not be handed them.
+    void forget(QObject *spec);
     void updateInstance();
     // Warns once, after start-up, when parts are drawn with no theme.
     void checkThemed();
@@ -259,6 +263,7 @@ private:
     static QuiltTheme *s_current;
     bool m_unthemedChecked = false;
     QPointer<QuiltThemeSpec> m_spec, m_feel;
+    QMetaObject::Connection m_specGone;
     bool m_dark = true;
     QVariantMap m_overrides;
     bool m_reduceMotion = false;

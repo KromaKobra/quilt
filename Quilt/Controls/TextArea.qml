@@ -26,6 +26,7 @@ T.Control {
     property int minimumLines: 3            // the height it starts at, in lines
     property int maximumLines: 8            // the most it grows to before scrolling
     property bool live: false               // true: report every keystroke
+    property string styleName               // a field style of the theme's own (a PartStyle of that name)
 
     // ---- parameter state: the same members on every value control (see
     // ValueEdit.qml and docs/controls.md).
@@ -96,6 +97,7 @@ T.Control {
 
     background: FieldFrame {
         theme: control.theme
+        name: control.styleName
         hovered: hover.hovered
         focused: area.activeFocus
         invalid: edit.invalid

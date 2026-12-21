@@ -7,6 +7,10 @@ import Quilt.Style
 //
 //     IconButton { iconName: "reset"; tip: "Reset view"; onClicked: view.reset() }
 //
+// `styleName` asks for a style of the theme's own (a PartStyle of that name
+// in its Look); the glyph then takes that style's ink. A theme without one
+// draws the button as it would without the name.
+//
 // Built on T.AbstractButton (Qt's button template with no text layout).
 T.AbstractButton {
     id: control
@@ -17,6 +21,7 @@ T.AbstractButton {
     property string iconName                    // one of Icon's names (see Quilt/Style/Icon.qml)
     property string iconPath                    // or your own 12 x 12 path data
     property string tip                         // tooltip text, also the screen-reader name
+    property string styleName                   // a style of the theme's own, for the face and glyph
     property color color: control.theme.palette.textSecondary   // the glyph's colour at rest
 
     implicitWidth: control.theme.metrics.controlHeight
@@ -41,8 +46,10 @@ T.AbstractButton {
             anchors.centerIn: parent
             name: control.iconName
             path: control.iconPath
-            // Checked: accent colour; hovered or pressed: full text colour.
-            color: control.checked ? control.theme.palette.accent
+            // A style of the theme's own: its ink. Otherwise checked: accent
+            // colour; hovered or pressed: full text colour.
+            color: face.named ? face.ink
+                 : control.checked ? control.theme.palette.accent
                  : control.hovered || control.down ? control.theme.palette.text : control.color
         }
     }
@@ -51,6 +58,7 @@ T.AbstractButton {
         id: face
         transform: travel
         kind: Part.ToolButton
+        name: control.styleName
         theme: control.theme
         hovered: control.hovered
         pressed: control.down

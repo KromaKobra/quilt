@@ -23,7 +23,8 @@ ThemeSpec {
 
     // One red works in both modes: it reads on paper and on black, and cream
     // reads on it. Yellow and blue are fills (BauhausLook.qml); yellow is
-    // never text. Blue is also `driven`.
+    // never text. Blue is also `driven`. A green, the one colour outside the
+    // four inks, says only that something worked (`success`).
     light: Colors {
         canvas: "#dfd3bb"           // the tan board the sheets are pinned to
         surface: "#f3ebdd"          // paper
@@ -48,6 +49,7 @@ ThemeSpec {
         driven: "#2449a0"
         error: "#b3261e"
         warning: "#8f6a00"
+        success: "#2e6b3a"
         danger: "#cb3a25"
         dangerInk: "#fbf6ec"
         selection: "#33cb3a25"
@@ -78,6 +80,7 @@ ThemeSpec {
         driven: "#5b84e0"
         error: "#e8604a"
         warning: "#e9b424"
+        success: "#6cc07a"
         danger: "#cb3a25"
         dangerInk: "#fbf6ec"
         selection: "#40cb3a25"
@@ -114,6 +117,11 @@ ThemeSpec {
         titleBarHeight: 40
         gap: 16
         dockMargin: 16
+        spacingTiny: 4
+        spacingSmall: 8
+        spacing: 16
+        spacingLarge: 24
+        spacingHuge: 40
         panelPadding: 16
         gutter: 16
         controlPadding: 16
@@ -138,6 +146,7 @@ ThemeSpec {
         durationFast: 90
         duration: 180
         durationLayout: 320
+        durationSlow: 360
         easing: Easing.OutQuart
         // Mechanical, not rubber: a crisp click with a hair of overshoot.
         springFrequency: 7

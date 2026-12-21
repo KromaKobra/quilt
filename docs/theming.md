@@ -62,7 +62,13 @@ To give your own components a look each theme decides, as Quilt's controls
 have, draw them with a `Part` of a [kind of your own](reference/style.md#your-own-kinds-of-part):
 `Part { kind: Part.PrimaryButton; name: "playButton" }`, styled by a
 `PartStyle { name: "playButton" }` in your theme's Look. Under a theme without
-that style, the part draws as its `kind`.
+that style, the part draws as its `kind`. Quilt's buttons, fields, menu items
+and tooltips take a `styleName` for the same: `Button { styleName: "dangerButton" }`.
+
+For text, give a `Label` a [text style](reference/style.md#text-styles):
+`Label { textStyle: "caption" }`. Every theme has `body`, `secondary`,
+`caption` and `title`, and can add its own. A theme can also redraw Quilt's
+icons and add [its own](reference/style.md#your-own-icons), in SVG markup.
 
 ## Create a theme
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "quiltmaterial.h"
+#include "quilttextstyle.h"
 #include "quilttokens.h"
 
 #include <QColor>
@@ -10,6 +11,8 @@
 #include <QQmlListProperty>
 #include <optional>
 #include <QtQml/qqmlregistration.h>
+
+class QQmlPropertyMap;
 
 // How a part looks in one state. Every value is optional: a state sets only
 // what differs, and the states that apply are layered (see PartStyle).
@@ -257,6 +260,11 @@ private:
 //     }
 //
 //     Part { kind: Part.PrimaryButton; name: "playButton" }
+//
+// Its named text styles sit beside them (see TextStyle), for a Label's
+// `textStyle`:
+//
+//     TextStyle { name: "heading"; size: 19; weight: Font.DemiBold }
 class QuiltLook : public QObject
 {
     Q_OBJECT
@@ -270,6 +278,11 @@ class QuiltLook : public QObject
     Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY paletteChanged)
     Q_PROPERTY(QQmlListProperty<QObject> data READ data CONSTANT)
     Q_CLASSINFO("DefaultProperty", "data")
+    // Every text style, by name: the standard ones (body, secondary,
+    // caption, title) and those declared inside the Look, which replace a
+    // standard one of the same name. A binding that reads
+    // `look.textStyles[name]` follows styles that are added or renamed.
+    Q_PROPERTY(QObject *textStyles READ textStyleMap CONSTANT)
 
     // Window and docking chrome
     Q_PROPERTY(QuiltPartStyle *canvas MEMBER m_canvas NOTIFY changed)               // behind everything in a window
@@ -313,7 +326,7 @@ class QuiltLook : public QObject
     Q_PROPERTY(QuiltPartStyle *section MEMBER m_section NOTIFY changed)             // an inspector section's header
 
 public:
-    explicit QuiltLook(QObject *parent = nullptr) : QObject(parent) { }
+    explicit QuiltLook(QObject *parent = nullptr);
 
     QuiltPalette *palette() const { return m_palette; }
     void setPalette(QuiltPalette *p);
@@ -332,6 +345,10 @@ public:
     // The custom kind declared inside this Look under `name`; null if none.
     // With two of one name, the first.
     QuiltPartStyle *named(const QString &name) const;
+    // The text style of that name: declared here (the first, with two of
+    // one name), or standard; null if neither.
+    QuiltTextStyle *textStyle(const QString &name) const;
+    QObject *textStyleMap() const;
 
     // `c` with its opacity replaced by `a`; `a` blended towards `b` by t.
     Q_INVOKABLE QColor alpha(const QColor &c, qreal a) const { return QuiltPalette::alpha(c, a); }
@@ -343,8 +360,10 @@ signals:
 
 private:
     QuiltPartStyle *own(int kind) const;
+    // Brings `textStyles` up to date with the styles declared and their names.
+    void updateTextStyles();
     // The `data` list's functions: a named style that is added or renamed
-    // changes which style a Part with that name draws with.
+    // changes which style a Part (or Label) with that name draws with.
     static void appendData(QQmlListProperty<QObject> *list, QObject *object);
     static qsizetype dataCount(QQmlListProperty<QObject> *list);
     static QObject *dataAt(QQmlListProperty<QObject> *list, qsizetype index);
@@ -355,6 +374,8 @@ private:
     QPointer<QuiltTypography> m_type;
     bool m_dark = false;
     QList<QObject *> m_data;
+    QList<QuiltTextStyle *> m_standardStyles;
+    QQmlPropertyMap *m_textStyles;
 
     QuiltPartStyle *m_canvas = nullptr, *m_panel = nullptr, *m_panelDivider = nullptr, *m_tabStrip = nullptr, *m_tab = nullptr;
     QuiltPartStyle *m_titleBar = nullptr, *m_splitHandle = nullptr, *m_dropIndicator = nullptr, *m_overlay = nullptr;

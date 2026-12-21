@@ -28,6 +28,7 @@ void QuiltPalette::copyFrom(const QuiltPalette *o)
     m_driven = o->m_driven;
     m_error = o->m_error;
     m_warning = o->m_warning;
+    m_success = o->m_success;
     m_danger = o->m_danger;
     m_dangerInk = o->m_dangerInk;
     m_accent2 = o->m_accent2;
@@ -36,6 +37,7 @@ void QuiltPalette::copyFrom(const QuiltPalette *o)
     m_rowHover = o->m_rowHover;
     m_focus = o->m_focus;
     m_fillInk = o->m_fillInk;
+    m_scrim = o->m_scrim;
     m_dark = o->m_dark;
     emit changed();
 }
@@ -74,6 +76,24 @@ void QuiltTypography::setFontSizeTitle(int s)
     if (m_fontSizeTitle == s)
         return;
     m_fontSizeTitle = s;
+    emit changed();
+}
+
+void QuiltTypography::setIcons(const QVariantMap &icons)
+{
+    if (m_icons == icons)
+        return;
+    m_icons = icons;
+    ++m_iconsRevision;
+    emit changed();
+}
+
+void QuiltTypography::setIconGrid(int grid)
+{
+    if (m_iconGrid == grid)
+        return;
+    m_iconGrid = grid;
+    ++m_iconsRevision;
     emit changed();
 }
 

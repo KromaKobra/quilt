@@ -20,7 +20,7 @@
 // Colors: the colours of one mode (light or dark), by role: a palette. A
 // theme gives one per mode it supports; see docs/reference/style.md for the roles.
 // The derived roles (selection, textSelection, rowHover, focus,
-// fillInk, accent2) follow the others until set.
+// fillInk, accent2, scrim) follow the others until set.
 class QuiltPalette : public QObject
 {
     Q_OBJECT
@@ -51,6 +51,7 @@ class QuiltPalette : public QObject
     Q_PROPERTY(QColor driven MEMBER m_driven NOTIFY changed)
     Q_PROPERTY(QColor error MEMBER m_error NOTIFY changed)
     Q_PROPERTY(QColor warning MEMBER m_warning NOTIFY changed)
+    Q_PROPERTY(QColor success MEMBER m_success NOTIFY changed)
     Q_PROPERTY(QColor danger MEMBER m_danger NOTIFY changed)
     Q_PROPERTY(QColor dangerInk MEMBER m_dangerInk NOTIFY changed)
     // Derived
@@ -60,6 +61,8 @@ class QuiltPalette : public QObject
     Q_PROPERTY(QColor rowHover READ rowHover WRITE setRowHover RESET resetRowHover NOTIFY changed)
     Q_PROPERTY(QColor focus READ focus WRITE setFocus RESET resetFocus NOTIFY changed)
     Q_PROPERTY(QColor fillInk READ fillInk WRITE setFillInk RESET resetFillInk NOTIFY changed)
+    // What a window is dimmed with behind a modal popup.
+    Q_PROPERTY(QColor scrim READ scrim WRITE setScrim RESET resetScrim NOTIFY changed)
     // Whether this is a dark palette (light text on dark surfaces).
     Q_PROPERTY(bool dark MEMBER m_dark NOTIFY changed)
 
@@ -84,8 +87,12 @@ public:
     QColor fillInk() const { return m_fillInk.isValid() ? m_fillInk : m_text; }
     void setFillInk(const QColor &c) { set(m_fillInk, c); }
     void resetFillInk() { set(m_fillInk, QColor()); }
+    QColor scrim() const { return m_scrim.isValid() ? m_scrim : alpha(m_canvas, 0.6); }
+    void setScrim(const QColor &c) { set(m_scrim, c); }
+    void resetScrim() { set(m_scrim, QColor()); }
 
     QColor text() const { return m_text; }
+    QColor textSecondary() const { return m_textSecondary; }
     QColor textTertiary() const { return m_textTertiary; }
 
     // Copies every role, derived ones as set (not as computed).
@@ -118,14 +125,14 @@ private:
     QColor m_highlight = QColor(Qt::transparent);
     QColor m_lowlight = QColor(Qt::transparent);
     QColor m_text, m_textSecondary, m_textTertiary;
-    QColor m_accent, m_accentInk, m_driven, m_error, m_warning;
+    QColor m_accent, m_accentInk, m_driven, m_error, m_warning, m_success;
     QColor m_danger = QColor(0xe5, 0x48, 0x4d);
     QColor m_dangerInk = QColor(Qt::white);
-    QColor m_accent2, m_selection, m_textSelection, m_rowHover, m_focus, m_fillInk;
+    QColor m_accent2, m_selection, m_textSelection, m_rowHover, m_focus, m_fillInk, m_scrim;
     bool m_dark = false;
 };
 
-// Typography: fonts, title style and icon strokes. An empty title or value
+// Typography: fonts, title style and icons. An empty title or value
 // family, and a zero title size, follow fontFamily and fontSize.
 class QuiltTypography : public QObject
 {
@@ -144,10 +151,14 @@ class QuiltTypography : public QObject
     Q_PROPERTY(qreal titleLetterSpacing MEMBER m_titleLetterSpacing NOTIFY changed)
     Q_PROPERTY(int textRenderType MEMBER m_textRenderType NOTIFY changed)   // Text.NativeRendering: crisper at 12 px
     // Icons (see Icon.qml and Icons.js)
-    Q_PROPERTY(qreal iconStrokeWidth MEMBER m_iconStrokeWidth NOTIFY changed)
+    Q_PROPERTY(qreal iconStrokeWidth MEMBER m_iconStrokeWidth NOTIFY changed)  // in units of a 12-unit grid, whatever the glyph's grid
     Q_PROPERTY(int iconCap READ iconCap WRITE setIconCap NOTIFY changed)   // ShapePath.RoundCap, FlatCap or SquareCap
     Q_PROPERTY(int iconJoin READ iconJoin NOTIFY changed)                  // follows the cap: round, or mitred
-    Q_PROPERTY(QVariantMap icons MEMBER m_icons NOTIFY changed)             // name → SVG path on the 12-unit grid
+    Q_PROPERTY(QVariantMap icons READ icons WRITE setIcons NOTIFY changed)  // name → SVG path data or markup, on the iconGrid
+    Q_PROPERTY(int iconGrid READ iconGrid WRITE setIconGrid NOTIFY changed)  // the grid the theme's own glyphs are drawn on
+    // Internal: counts changes to `icons` and `iconGrid`, so Icon can keep
+    // what it made from them until they change.
+    Q_PROPERTY(int _iconsRevision READ iconsRevision NOTIFY changed)
 
 public:
     explicit QuiltTypography(QObject *parent = nullptr);
@@ -160,9 +171,20 @@ public:
     void setFontFamilyValue(const QString &f);
     int fontSizeTitle() const { return m_fontSizeTitle > 0 ? m_fontSizeTitle : m_fontSize; }
     void setFontSizeTitle(int s);
+    int fontSize() const { return m_fontSize; }
+    int fontSizeSmall() const { return m_fontSizeSmall; }
+    int fontWeight() const { return m_fontWeight; }
+    int fontWeightStrong() const { return m_fontWeightStrong; }
+    int titleCapitalization() const { return m_titleCapitalization; }
+    qreal titleLetterSpacing() const { return m_titleLetterSpacing; }
     int iconCap() const { return m_iconCap; }
     void setIconCap(int cap);
     int iconJoin() const;
+    QVariantMap icons() const { return m_icons; }
+    void setIcons(const QVariantMap &icons);
+    int iconGrid() const { return m_iconGrid; }
+    void setIconGrid(int grid);
+    int iconsRevision() const { return m_iconsRevision; }
 
 signals:
     void changed();
@@ -180,6 +202,8 @@ private:
     qreal m_iconStrokeWidth = 1.3;
     int m_iconCap = Qt::RoundCap;
     QVariantMap m_icons;
+    int m_iconsRevision = 0;
+    int m_iconGrid = 12;
 };
 
 // Metrics: sizes, in pixels on a 4 px grid, and the default corner radii.
@@ -194,6 +218,12 @@ class QuiltMetrics : public QObject
     Q_PROPERTY(qreal tabHeight MEMBER m_tabHeight NOTIFY changed)
     Q_PROPERTY(qreal titleBarHeight MEMBER m_titleBarHeight NOTIFY changed)
     Q_PROPERTY(qreal gap MEMBER m_gap NOTIFY changed)                      // between panels
+    // The space between things inside a panel, smallest to largest.
+    Q_PROPERTY(qreal spacingTiny MEMBER m_spacingTiny NOTIFY changed)
+    Q_PROPERTY(qreal spacingSmall MEMBER m_spacingSmall NOTIFY changed)
+    Q_PROPERTY(qreal spacing MEMBER m_spacing NOTIFY changed)              // the usual space
+    Q_PROPERTY(qreal spacingLarge MEMBER m_spacingLarge NOTIFY changed)
+    Q_PROPERTY(qreal spacingHuge MEMBER m_spacingHuge NOTIFY changed)
     Q_PROPERTY(qreal dockMargin MEMBER m_dockMargin NOTIFY changed)        // between the panels and a dock area's edges
     Q_PROPERTY(qreal panelPadding MEMBER m_panelPadding NOTIFY changed)
     Q_PROPERTY(qreal gutter MEMBER m_gutter NOTIFY changed)                // left of a row; holds the modified dot
@@ -237,6 +267,11 @@ private:
     qreal m_tabHeight = 32;
     qreal m_titleBarHeight = 36;
     qreal m_gap = 6;
+    qreal m_spacingTiny = 2;
+    qreal m_spacingSmall = 4;
+    qreal m_spacing = 8;
+    qreal m_spacingLarge = 12;
+    qreal m_spacingHuge = 20;
     qreal m_dockMargin = 0;
     qreal m_panelPadding = 12;
     qreal m_gutter = 16;
@@ -269,6 +304,7 @@ class QuiltMotion : public QObject
     Q_PROPERTY(int durationFast READ durationFast WRITE setDurationFast NOTIFY changed)
     Q_PROPERTY(int duration READ duration WRITE setDuration NOTIFY changed)
     Q_PROPERTY(int durationLayout READ durationLayout WRITE setDurationLayout NOTIFY changed)
+    Q_PROPERTY(int durationSlow READ durationSlow WRITE setDurationSlow NOTIFY changed)   // a larger change: a page, an expanding pane
     Q_PROPERTY(int easing MEMBER m_easing NOTIFY changed)                  // every transition's curve
     // The spring that moves a part's elevation and scale between states. A
     // frequency of 0 jumps; a damping under 1 overshoots (soft rubber).
@@ -290,6 +326,8 @@ public:
     void setDuration(int d) { setInt(m_duration, d); }
     int durationLayout() const { return reduced() ? 0 : m_durationLayout; }
     void setDurationLayout(int d) { setInt(m_durationLayout, d); }
+    int durationSlow() const { return reduced() ? 0 : m_durationSlow; }
+    void setDurationSlow(int d) { setInt(m_durationSlow, d); }
     qreal springFrequency() const { return reduced() ? 0 : m_springFrequency; }
     void setSpringFrequency(qreal f);
     qreal springDamping() const { return m_springDamping; }
@@ -314,6 +352,7 @@ private:
     int m_durationFast = 80;
     int m_duration = 120;
     int m_durationLayout = 160;
+    int m_durationSlow = 240;
     int m_easing = 7;   // Easing.OutCubic
     qreal m_springFrequency = 0;
     qreal m_springDamping = 1;

@@ -1,6 +1,9 @@
 #include "quiltpartstyle.h"
 #include "quiltpart.h"
 
+#include <QQmlEngine>
+#include <QQmlPropertyMap>
+
 QuiltPartStyle::QuiltPartStyle(QObject *parent) : QObject(parent)
 {
     for (auto &s : m_states) {
@@ -146,6 +149,29 @@ QuiltPartState::Resolved QuiltPartStyle::resolve(int flags) const
     return r;
 }
 
+namespace {
+QQmlPropertyMap *newPropertyMap(QObject *parent)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 11, 0)
+    return QQmlPropertyMap::create(parent);
+#else
+    return new QQmlPropertyMap(parent);
+#endif
+}
+} // namespace
+
+QuiltLook::QuiltLook(QObject *parent) : QObject(parent), m_textStyles(newPropertyMap(this))
+{
+    QQmlEngine::setObjectOwnership(m_textStyles, QQmlEngine::CppOwnership);
+    for (const QString &name : QuiltTextStyle::standardNames()) {
+        auto *style = new QuiltTextStyle(this);
+        style->setName(name);
+        style->setLook(this);
+        m_standardStyles << style;
+    }
+    updateTextStyles();
+}
+
 void QuiltLook::setPalette(QuiltPalette *p)
 {
     if (m_palette == p)
@@ -262,6 +288,43 @@ QuiltPartStyle *QuiltLook::named(const QString &name) const
     return nullptr;
 }
 
+QuiltTextStyle *QuiltLook::textStyle(const QString &name) const
+{
+    return qobject_cast<QuiltTextStyle *>(m_textStyles->value(name).value<QObject *>());
+}
+
+QObject *QuiltLook::textStyleMap() const
+{
+    return m_textStyles;
+}
+
+void QuiltLook::updateTextStyles()
+{
+    // Declared styles first, so that one replaces the standard style of its name.
+    QHash<QString, QuiltTextStyle *> table;
+    auto add = [&table](QuiltTextStyle *style) {
+        if (!style->name().isEmpty() && !table.contains(style->name()))
+            table.insert(style->name(), style);
+    };
+    for (QObject *object : std::as_const(m_data))
+        if (auto *style = qobject_cast<QuiltTextStyle *>(object))
+            add(style);
+    for (QuiltTextStyle *style : std::as_const(m_standardStyles))
+        add(style);
+
+    // Change only the entries that differ: each change re-evaluates the
+    // bindings that read it.
+    for (auto it = table.cbegin(); it != table.cend(); ++it) {
+        const QVariant value = QVariant::fromValue<QObject *>(it.value());
+        if (m_textStyles->value(it.key()) != value)
+            m_textStyles->insert(it.key(), value);
+    }
+    const QStringList keys = m_textStyles->keys();
+    for (const QString &key : keys)
+        if (!table.contains(key) && m_textStyles->value(key).isValid())
+            m_textStyles->clear(key);
+}
+
 QQmlListProperty<QObject> QuiltLook::data()
 {
     return { this, &m_data, &QuiltLook::appendData, &QuiltLook::dataCount, &QuiltLook::dataAt,
@@ -277,6 +340,16 @@ void QuiltLook::appendData(QQmlListProperty<QObject> *list, QObject *object)
     if (auto *style = qobject_cast<QuiltPartStyle *>(object)) {
         connect(style, &QuiltPartStyle::nameChanged, look, &QuiltLook::changed);
         if (!style->name().isEmpty())
+            emit look->changed();
+    } else if (auto *text = qobject_cast<QuiltTextStyle *>(object)) {
+        // A text style fills in what it leaves unset from this Look's type and palette.
+        text->setLook(look);
+        connect(text, &QuiltTextStyle::nameChanged, look, [look] {
+            look->updateTextStyles();
+            emit look->changed();
+        });
+        look->updateTextStyles();
+        if (!text->name().isEmpty())
             emit look->changed();
     }
 }
@@ -294,9 +367,13 @@ QObject *QuiltLook::dataAt(QQmlListProperty<QObject> *list, qsizetype index)
 void QuiltLook::clearData(QQmlListProperty<QObject> *list)
 {
     auto *look = static_cast<QuiltLook *>(list->object);
-    for (QObject *object : std::as_const(look->m_data))
+    for (QObject *object : std::as_const(look->m_data)) {
         if (auto *style = qobject_cast<QuiltPartStyle *>(object))
             disconnect(style, &QuiltPartStyle::nameChanged, look, &QuiltLook::changed);
+        else if (auto *text = qobject_cast<QuiltTextStyle *>(object))
+            disconnect(text, &QuiltTextStyle::nameChanged, look, nullptr);
+    }
     look->m_data.clear();
+    look->updateTextStyles();
     emit look->changed();
 }

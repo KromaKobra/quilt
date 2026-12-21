@@ -5,6 +5,9 @@ import Quilt.Style
 // A push button. Qt's Button API, plus:
 //   primary   the one main action of a view; drawn in the accent colour
 //   iconName  an Icon name shown before the text
+//   styleName a style of the theme's own for this button ("dangerButton"):
+//             a PartStyle of that name in its Look. A theme without one
+//             draws the button as it would without the name
 //
 // Built on T.Button (Qt's template: clicked(), pressed/down, checkable,
 // keyboard activation, accessibility). Quilt supplies the look: a Part
@@ -17,6 +20,7 @@ T.Button {
 
     property bool primary: false
     property string iconName
+    property string styleName
 
     // The colour of the label and icon: the theme's ink for this button.
     readonly property color _ink: face.ink
@@ -77,6 +81,7 @@ T.Button {
         implicitWidth: 24
         transform: travel
         kind: control.primary ? Part.PrimaryButton : Part.Button
+        name: control.styleName
         theme: control.theme
         hovered: control.hovered
         pressed: control.down

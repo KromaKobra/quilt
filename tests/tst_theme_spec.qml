@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import QtQuick.Templates as T
 import Quilt.Controls
+import Quilt.Themes
 import Quilt.Themes.Quilt
 
 // The theme engine: Theme follows a ThemeSpec (switching, overrides, the
@@ -76,6 +77,8 @@ Item {
 
     Component { id: part; Part { width: 80; height: 24 } }
 
+    SignalSpy { id: dropped; target: Theme; signalName: "invalidated" }
+
     // A subtree in the other mode, with a popup inside it.
     Item {
         id: scoped
@@ -93,6 +96,7 @@ Item {
 
         function cleanup() {
             brand.when = false;
+            quilt.dark.scrim = undefined;
             Theme.feel = null;
             Theme.spec = quilt;
             Theme.reduceMotion = false;
@@ -166,6 +170,56 @@ Item {
             compare(p.fillInk, p.text);
         }
 
+        // ---- The roles every application needs
+
+        function test_a_spec_that_sets_none_has_the_defaults() {
+            Theme.spec = day;
+            compare(Theme.metrics.spacingTiny, 2);
+            compare(Theme.metrics.spacingSmall, 4);
+            compare(Theme.metrics.spacing, 8);
+            compare(Theme.metrics.spacingLarge, 12);
+            compare(Theme.metrics.spacingHuge, 20);
+            compare(Theme.metrics.gap, 6);                  // panels keep their own gap
+            compare(Theme.motion.durationSlow, 240);
+            verify(!Theme.palette.success.valid);           // a colour of meaning, like error: the theme's to give
+        }
+
+        function test_the_scrim_follows_the_canvas_until_set() {
+            const p = Theme.palette;
+            compare(p.scrim, Theme.alpha(p.canvas, 0.6));
+            Theme.overrides = ({ canvas: "#102030" });
+            compare(Theme.palette.scrim, Theme.alpha(Qt.color("#102030"), 0.6));
+            Theme.overrides = ({ canvas: "#102030", scrim: "#80ff0000" });
+            compare(Theme.palette.scrim, Qt.color("#80ff0000"));
+        }
+
+        function test_success_and_scrim_carry_through_overrides() {
+            const success = Theme.palette.success;
+            verify(success.valid);
+            quilt.dark.scrim = "#40000000";
+            Theme.overrides = ({ accent: "#00aa55" });      // a palette of its own, copied from the spec's
+            compare(Theme.palette.success, success);
+            compare(Theme.palette.scrim, Qt.color("#40000000"));
+            quilt.dark.scrim = undefined;                   // reset: derived again
+            compare(Theme.palette.scrim, Theme.alpha(Theme.palette.canvas, 0.6));
+        }
+
+        function test_every_bundled_theme_has_the_new_roles() {
+            for (const spec of Catalog.themes) {
+                Theme.spec = spec;
+                for (const dark of [true, false]) {
+                    Theme.dark = dark;
+                    const tag = spec.name + (dark ? " dark: " : " light: ");
+                    verify(Theme.palette.success.valid, tag + "success");
+                    verify(Theme.palette.scrim.a > 0, tag + "scrim");
+                }
+                const m = Theme.metrics;
+                verify(0 < m.spacingTiny && m.spacingTiny < m.spacingSmall && m.spacingSmall < m.spacing
+                       && m.spacing < m.spacingLarge && m.spacingLarge < m.spacingHuge, spec.name + ": a scale");
+                verify(Theme.motion.durationSlow > Theme.motion.duration, spec.name + ": slow is slower");
+            }
+        }
+
         function test_single_mode_themes_draw_their_mode() {
             Theme.dark = false;
             Theme.spec = night;
@@ -192,9 +246,11 @@ Item {
             compare(Theme.motion.durationFast, 0);
             compare(Theme.motion.duration, 0);
             compare(Theme.motion.durationLayout, 0);
+            compare(Theme.motion.durationSlow, 0);
             compare(styled.motion.springFrequency, 0);
             Theme.reduceMotion = false;
             compare(Theme.motion.duration, 300);
+            compare(Theme.motion.durationSlow, 240);
         }
 
         function test_feel_takes_metrics_and_motion_only() {
@@ -237,6 +293,19 @@ Item {
             tryCompare(Theme, "spec", null);
             compare(inner.theme, kept);
             scoped.ThemeScope.spec = null;
+        }
+
+        // Instances are cached by their spec's address. A spec destroyed after
+        // another took its place must still take its instances with it, or a
+        // new spec made at the same address would be handed them (with no
+        // palette: theirs is gone).
+        function test_a_spec_destroyed_after_a_switch_drops_its_instances() {
+            const s = createTemporaryQmlObject('import QtQml; import Quilt.Style; ThemeSpec { light: Colors { } look: Component { Look { } } }', root);
+            Theme.spec = s;
+            Theme.spec = quilt;
+            dropped.clear();
+            s.destroy();
+            tryCompare(dropped, "count", 1);
         }
 
         function test_grammar_is_never_themed() {

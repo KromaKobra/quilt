@@ -38,6 +38,7 @@ T.ComboBox {
     // the model has no values. Leave it unset to work with currentIndex.
     property var value
     property int filterThreshold: 12            // more options than this, and typing filters the open list
+    property string styleName                   // a field style of the theme's own (a PartStyle of that name)
 
     // Parameter state: the same members on every value control (see
     // ValueEdit.qml and docs/controls.md).
@@ -314,6 +315,7 @@ T.ComboBox {
 
     background: FieldFrame {
         theme: control.theme
+        name: control.styleName
         hovered: control.hovered || control.down
         focused: control.visualFocus
         invalid: edit.invalid

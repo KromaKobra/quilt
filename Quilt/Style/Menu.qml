@@ -95,8 +95,9 @@ T.Menu {
         implicitHeight: 8
     }
 
-    // Behind a modal menu, the rest of the window is dimmed; behind an ordinary
-    // one, nothing is drawn. (T.Overlay is the layer popups are shown in.)
-    T.Overlay.modal: Rectangle { color: Theme.alpha(control.theme.palette.canvas, 0.5) }
+    // Behind a modal menu, the rest of the window is dimmed with the theme's
+    // scrim; behind an ordinary one, nothing is drawn. (T.Overlay is the layer
+    // popups are shown in.)
+    T.Overlay.modal: Rectangle { color: control.theme.palette.scrim }
     T.Overlay.modeless: Item { }
 }

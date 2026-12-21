@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Templates as T
 import QtTest
 import Quilt.Controls
 import Quilt.Themes
@@ -93,6 +94,8 @@ Item {
 
     Binding { id: brand; target: Theme; property: "overrides"; value: ({ accent: "#ff8a3d" }); when: false }
 
+    Component { id: modalPopup; T.Popup { modal: true; width: 100; height: 60 } }
+    Component { id: modalMenu; Menu { modal: true; Action { text: "Only" } } }
     Component { id: progress; ProgressBar { width: 200 } }
     Component { id: busy; BusyIndicator { } }
 
@@ -101,11 +104,13 @@ Item {
         name: "Chrome"
         when: windowShown
 
-        // Runs before every test function: reset the stand-in app data and the log.
+        // Runs before every test function: reset the stand-in app data, the log
+        // and any palette overrides a failed test left behind.
         function init() {
             root.grid = false;
             root.clicks = 0;
             root.log = [];
+            Theme.overrides = ({});
         }
 
         // Creates a fresh copy of a Component for one test. createTemporaryObject()
@@ -335,6 +340,26 @@ Item {
             tryVerify(() => file.mapToItem(win.bar, 0, 0).x === data.height);   // once the row is laid out
         }
 
+        // Behind a modal popup the window is dimmed with the theme's scrim, a
+        // modal menu included; a theme (or an override) decides its colour.
+        function test_modal_popups_dim_the_window_with_the_scrim() {
+            const win = openWindow();
+            const dimmedWith = colour => find(win.bar.Window.contentItem, i => i.color !== undefined
+                                                                         && Qt.colorEqual(i.color, colour) && i.visible);
+            const popup = createTemporaryObject(modalPopup, win.contentItem);
+            popup.open();
+            tryVerify(() => dimmedWith(win.theme.palette.scrim) !== null);
+            Theme.overrides = ({ scrim: "#80ff0000" });
+            tryVerify(() => dimmedWith("#80ff0000") !== null);
+            popup.close();
+
+            const m = createTemporaryObject(modalMenu, win.contentItem);
+            m.open();
+            tryVerify(() => dimmedWith("#80ff0000") !== null);
+            m.close();
+            Theme.overrides = ({});
+        }
+
         function test_title_bar_is_a_plain_menu_bar_with_the_system_frame() {
             const win = openWindow();
             verify(!win.bar.frameless);
@@ -494,7 +519,7 @@ Item {
             }
             // Every theme in themes/, in each mode it has. A theme may lower a
             // target on purpose (ThemeSpec.contrastTargets), never skip one.
-            const defaults = { text: 7, textSecondary: 4.5, textTertiary: 3, accent: 3, driven: 3, error: 3, accentInk: 4.5 };
+            const defaults = { text: 7, textSecondary: 4.5, textTertiary: 3, accent: 3, driven: 3, error: 3, success: 3, accentInk: 4.5 };
             for (const spec of Catalog.themes) {
                 Theme.spec = spec;
                 for (const dark of [true, false]) {
@@ -505,7 +530,7 @@ Item {
                     const target = role => spec.contrastTargets[role] ?? defaults[role];
                     const tag = spec.name + (dark ? " dark " : " light ");
                     for (const ground of [p.surface, p.control]) {
-                        for (const role of ["text", "textSecondary", "textTertiary", "accent", "driven", "error"])
+                        for (const role of ["text", "textSecondary", "textTertiary", "accent", "driven", "error", "success"])
                             verify(contrast(p[role], ground) >= target(role),
                                    tag + role + ": " + contrast(p[role], ground).toFixed(2));
                     }

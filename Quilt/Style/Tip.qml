@@ -20,6 +20,7 @@ Loader {
     property bool shown: false          // whether the tooltip is wanted now (typically: the parent is hovered)
     property bool pressed: false        // the parent is being pressed
     property bool immediate: false      // skip the delay (an error the user must see now)
+    property string styleName           // a tooltip style of the theme's own (see ToolTip)
 
     // True from a press until the pointer leaves: the tooltip stays away.
     property bool _dismissed: false
@@ -32,6 +33,7 @@ Loader {
         // Shown next to the Tip's parent (the item it describes), not the Loader.
         parent: tip.parent
         text: tip.text
+        styleName: tip.styleName
         visible: true
         // "Warm" tooltips: once one has shown, the next comes without the wait.
         // `Theme._toolTipSeen` records when any tooltip last opened or closed, so
