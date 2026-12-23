@@ -433,6 +433,27 @@ Item {
             verify(!corners.visible);
         }
 
+        // Qt hands a window's palette on to every item in it, which is too much
+        // work for each step of a colour that is being dragged.
+        function test_qts_palette_waits_until_a_changing_accent_has_settled() {
+            const win = createTemporaryObject(windowComponent, root);
+            const before = Qt.color(String(quilt.dark.accent));     // a copy: a colour read from an object follows it
+            compare(win.palette.highlight, Theme.palette.accent);
+            for (const accent of ["#aa5500", "#00aa55", "#5500aa"]) {
+                quilt.dark.accent = accent;
+                compare(win.palette.highlight, before);
+                compare(win.palette.link, before);
+                wait(30);
+            }
+            tryCompare(win.palette, "highlight", Qt.color("#5500aa"));
+            tryCompare(win.palette, "link", Qt.color("#5500aa"));
+            quilt.dark.accent = before;
+            Theme.dark = false;                 // another theme or mode is one change: no wait
+            compare(win.palette.highlight, quilt.light.accent);
+            Theme.dark = true;
+            compare(win.palette.highlight, before);
+        }
+
         function test_application_window_carries_the_theme() {
             const win = openWindow();
             compare(win.color, Theme.palette.canvas);

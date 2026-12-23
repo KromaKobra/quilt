@@ -261,7 +261,7 @@ Qt's APIs. `ScrollBar` is an overlay, hidden at rest, with a thumb never shorter
 
 ## ApplicationWindow, TitleBar, MenuBar
 
-`ApplicationWindow` is Qt's, plus `frameless`. It sets the canvas colour, the theme's font and a matching palette.
+`ApplicationWindow` is Qt's, plus `frameless`. It sets the canvas colour, the theme's font and a matching palette, for Qt's own controls. In that palette an accent that keeps changing, such as one being dragged, arrives once it has settled.
 
 A frameless window with a `TitleBar` has the theme's `windowRadius` for corners, and square ones while maximized. This needs the window's `color` left alone: it is transparent, so that the corners can be, and the background fills the rest. Setting an opaque `color` gives square corners.
 

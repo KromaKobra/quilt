@@ -57,13 +57,23 @@ T.ApplicationWindow {
         mid: window.theme.palette.border
         dark: window.theme.palette.canvas
         shadow: window.theme.palette.canvas
-        highlight: window.theme.palette.accent
+        highlight: window._settledAccent
         highlightedText: window.theme.palette.accentInk
-        link: window.theme.palette.accent
+        link: window._settledAccent
         placeholderText: window.theme.palette.textTertiary
         toolTipBase: window.theme.palette.raised
         toolTipText: window.theme.palette.text
     }
+
+    // The accent in that palette. Qt hands each change of a window's palette on to
+    // every item in the window, so an accent that keeps changing (one the user is
+    // dragging, or that fades) gets there once it has settled. Quilt's own
+    // controls read the theme and follow at once.
+    property color _settledAccent
+    readonly property color _accent: window.theme.palette.accent
+    on_AccentChanged: settle.restart()
+    onThemeChanged: window._settledAccent = window.theme.palette.accent
+    Timer { id: settle; interval: 250; onTriggered: window._settledAccent = window._accent }
 
     // The background: the theme's canvas (Part.Canvas), over its plain colour
     // for a theme that leaves the part unstyled.
@@ -80,7 +90,10 @@ T.ApplicationWindow {
     // behind others, nothing. Popups take this from the window's overlay item
     // (T.Overlay.overlay) unless they set their own T.Overlay.modal; the
     // window's own T.Overlay.modal is never read.
-    Component.onCompleted: T.Overlay.overlay.modal = scrim
+    Component.onCompleted: {
+        window._settledAccent = window._accent;
+        T.Overlay.overlay.modal = scrim;
+    }
     Component { id: scrim; Rectangle { color: window.theme.palette.scrim } }
 
     // A theme's overlay painter, if any (see Quilt/Style/WindowOverlay.qml).
