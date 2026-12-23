@@ -118,8 +118,14 @@ void QuiltTextStyle::follow()
         disconnect(c);
     m_following.clear();
     if (m_look) {
-        if (QuiltPalette *p = m_look->palette())
-            m_following << connect(p, &QuiltPalette::changed, this, &QuiltTextStyle::changed);
+        if (QuiltPalette *p = m_look->palette()) {
+            const auto recolour = [this] {
+                if (!m_color)
+                    emit changed();
+            };
+            m_following << connect(p, &QuiltPalette::textChanged, this, recolour)
+                        << connect(p, &QuiltPalette::textSecondaryChanged, this, recolour);
+        }
         if (QuiltTypography *t = m_look->type())
             m_following << connect(t, &QuiltTypography::changed, this, &QuiltTextStyle::changed);
     }

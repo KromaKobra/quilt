@@ -235,6 +235,8 @@ void QuiltBox::setBorderWidth(qreal width)
 
 void QuiltBox::setOverride(const Override &o)
 {
+    if (o == m_override)
+        return;         // a part restyled to what it already is draws nothing again
     const bool radius = o.radius != m_override.radius;
     m_override = o;
     markDirty();

@@ -3,11 +3,42 @@
 
 #include <QGuiApplication>
 #include <QJSEngine>
+#include <QMetaProperty>
+#include <QSignalBlocker>
 
-QuiltPalette::QuiltPalette(QObject *parent) : QObject(parent) { }
-
-void QuiltPalette::copyFrom(const QuiltPalette *o)
+QuiltPalette::QuiltPalette(QObject *parent) : QObject(parent)
 {
+    // A derived role changes with the one it follows, until it is set.
+    const auto follow = [this](void (QuiltPalette::*source)(), const QColor &set, void (QuiltPalette::*notify)()) {
+        connect(this, source, this, [this, &set, notify] {
+            if (!set.isValid())
+                emit (this->*notify)();
+        });
+    };
+    follow(&QuiltPalette::accentChanged, m_accent2, &QuiltPalette::accent2Changed);
+    follow(&QuiltPalette::accentChanged, m_selection, &QuiltPalette::selectionChanged);
+    follow(&QuiltPalette::accentChanged, m_textSelection, &QuiltPalette::textSelectionChanged);
+    follow(&QuiltPalette::accentChanged, m_focus, &QuiltPalette::focusChanged);
+    follow(&QuiltPalette::textChanged, m_rowHover, &QuiltPalette::rowHoverChanged);
+    follow(&QuiltPalette::darkChanged, m_rowHover, &QuiltPalette::rowHoverChanged);
+    follow(&QuiltPalette::textChanged, m_fillInk, &QuiltPalette::fillInkChanged);
+    follow(&QuiltPalette::canvasChanged, m_scrim, &QuiltPalette::scrimChanged);
+
+    // Every role's signal, passed on as `changed`.
+    const QMetaMethod changed = QMetaMethod::fromSignal(&QuiltPalette::changed);
+    for (int i = staticMetaObject.propertyOffset(); i < staticMetaObject.propertyCount(); ++i)
+        connect(this, staticMetaObject.property(i).notifySignal(), this, changed);
+}
+
+void QuiltPalette::copyFrom(const QuiltPalette *o, const QVariantMap &overrides)
+{
+    // Quietly first: an overridden role would change to the other palette's
+    // colour and back.
+    const int first = staticMetaObject.propertyOffset(), end = staticMetaObject.propertyCount();
+    QVariantList before;
+    for (int i = first; i < end; ++i)
+        before << staticMetaObject.property(i).read(this);
+    QSignalBlocker quiet(this);
     m_canvas = o->m_canvas;
     m_surface = o->m_surface;
     m_raised = o->m_raised;
@@ -40,7 +71,16 @@ void QuiltPalette::copyFrom(const QuiltPalette *o)
     m_fillInk = o->m_fillInk;
     m_scrim = o->m_scrim;
     m_dark = o->m_dark;
-    emit changed();
+    for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) {
+        if (!setProperty(it.key().toUtf8(), it.value()))
+            qWarning("Quilt: no palette role \"%s\" to override", qPrintable(it.key()));
+    }
+    quiet.unblock();
+    for (int i = first; i < end; ++i) {
+        const QMetaProperty role = staticMetaObject.property(i);
+        if (role.read(this) != before.at(i - first))
+            role.notifySignal().invoke(this, Qt::DirectConnection);
+    }
 }
 
 QuiltTypography::QuiltTypography(QObject *parent)

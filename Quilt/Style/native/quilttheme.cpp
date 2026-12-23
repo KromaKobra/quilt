@@ -108,13 +108,7 @@ QuiltThemeInstance::QuiltThemeInstance(QuiltThemeSpec *spec, QuiltThemeSpec *fee
     } else {
         // A palette of its own: the spec's, followed, with the overrides on top.
         auto *own = new QuiltPalette(this);
-        auto apply = [own, source, overrides] {
-            own->copyFrom(source);
-            for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) {
-                if (!own->setProperty(it.key().toUtf8(), it.value()))
-                    qWarning("Quilt: no palette role \"%s\" to override", qPrintable(it.key()));
-            }
-        };
+        auto apply = [own, source, overrides] { own->copyFrom(source, overrides); };
         apply();
         connect(source, &QuiltPalette::changed, own, apply);
         m_palette = own;

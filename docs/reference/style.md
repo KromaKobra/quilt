@@ -62,6 +62,8 @@ Define light and dark palettes with the same `Colors` roles.
 | Derived | `accent2` (the accent gradient's far end), `selection`, `textSelection`, `rowHover`, `focus`, `fillInk`, `scrim` (what the window is dimmed with behind a modal popup: `canvas` at 60%): computed from the others until set |
 | Mode | `dark`: whether this is the dark palette |
 
+Every role has a change signal of its own, and a derived role changes with the one it follows. So a role can be bound to a colour that keeps changing, such as one the user is dragging: only what reads it is updated.
+
 A Look that wants roles of its own can subclass `Colors` in its module and read them from `look.tokens` (the spec's palette object); `look.palette` holds the shared roles with overrides applied.
 
 ## Materials and depth

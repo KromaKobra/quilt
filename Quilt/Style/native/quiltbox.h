@@ -94,6 +94,12 @@ protected:
         qreal opacity = 1;
         qreal scale = 1;            // the face drawn smaller or larger, about its centre
         QRectF rect;                // where the face is drawn; empty: the whole item
+
+        bool operator==(const Override &o) const
+        {
+            return fill == o.fill && fill2 == o.fill2 && border == o.border && borderWidth == o.borderWidth
+                && radius == o.radius && opacity == o.opacity && scale == o.scale && rect == o.rect;
+        }
     };
     void setOverride(const Override &o);
     const Override &boxOverride() const { return m_override; }

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import QtTest
 import QtQuick.Templates as T
 import Quilt.Controls
@@ -34,6 +35,13 @@ Item {
         metrics { radius: 0; controlHeight: 30 }
         motion { duration: 300; hoverReveal: false }
         look: Component { QuiltLook { } }
+    }
+    // One whose colours the tests change while it is in use.
+    ThemeSpec {
+        id: live
+        name: "Live"
+        dark: Colors { dark: true; canvas: "#101010"; surface: "#202020"; text: "#ffffff"; textSecondary: "#aaaaaa"; accent: "#4c8dff" }
+        look: Component { Look { button: PartStyle { rest.fill: "#336699"; pressed.fill: "#224466" } } }
     }
     // One mode each, with a look that styles nothing.
     ThemeSpec {
@@ -90,6 +98,25 @@ Item {
         T.Popup { id: popup; readonly property ThemeInstance theme: ThemeScope.instance }
     }
 
+    // Counts how often a binding that reads one role is worked out again. The
+    // counts are in a plain object: a property would be read by the bindings too.
+    QtObject {
+        id: reads
+        readonly property var count: ({ text: 0, accent: 0, selection: 0, part: 0 })
+        readonly property color text: { ++count.text; return Theme.palette.text }
+        readonly property color accent: { ++count.accent; return Theme.palette.accent }
+        readonly property color selection: { ++count.selection; return Theme.palette.selection }
+        function clear() {
+            for (const name in count)
+                count[name] = 0;
+        }
+    }
+    // A part that draws nothing of its own takes the palette's text as its ink.
+    Part { id: plain; name: "nothing"; kind: Part.Item; onLookChanged: ++reads.count.part }
+
+    Part { id: resting; y: 100; width: 40; height: 20; kind: Part.Button }
+    SignalSpy { id: frames; target: root.Window.window; signalName: "frameSwapped" }
+
     TestCase {
         name: "ThemeSpec"
         when: windowShown
@@ -97,6 +124,10 @@ Item {
         function cleanup() {
             brand.when = false;
             quilt.dark.scrim = undefined;
+            live.dark.text = "#ffffff";
+            live.dark.textSecondary = "#aaaaaa";
+            live.dark.accent = "#4c8dff";
+            live.dark.selection = undefined;
             Theme.feel = null;
             Theme.spec = quilt;
             Theme.reduceMotion = false;
@@ -168,6 +199,83 @@ Item {
             compare(p.focus, a);
             compare(p.accent2, a);
             compare(p.fillInk, p.text);
+        }
+
+        // ---- Changing one role of a theme in use
+        //
+        // An application can bind a role to a colour the user is dragging, so a
+        // change may only reach what reads that role.
+
+        function test_a_role_is_only_news_to_what_reads_it() {
+            Theme.spec = live;
+            reads.clear();
+            live.dark.accent = "#00aa55";
+            compare(Theme.palette.accent, Qt.color("#00aa55"));
+            compare(reads.count.accent, 1);
+            compare(reads.count.text, 0);
+            compare(reads.count.part, 0);
+
+            reads.clear();
+            live.dark.text = "#cccccc";
+            compare(reads.count.text, 1);
+            compare(reads.count.accent, 0);
+            compare(plain.ink, Qt.color("#cccccc"));
+            compare(live.dark.fillInk, Qt.color("#cccccc"));
+        }
+
+        function test_a_derived_role_is_news_with_its_source_until_set() {
+            Theme.spec = live;
+            reads.clear();
+            live.dark.accent = "#00aa55";
+            compare(reads.count.selection, 1);
+            compare(Qt.alpha(reads.selection, 1), Qt.color("#00aa55"));
+
+            live.dark.selection = "#123456";
+            reads.clear();
+            live.dark.accent = "#aa5500";
+            compare(reads.count.selection, 0);
+            compare(reads.selection, Qt.color("#123456"));
+            live.dark.selection = undefined;        // derived again
+            compare(Qt.alpha(reads.selection, 1), Qt.color("#aa5500"));
+        }
+
+        function test_an_override_hides_its_role_and_passes_on_the_others() {
+            Theme.spec = live;
+            Theme.overrides = ({ accent: "#ff00ff" });
+            reads.clear();
+            live.dark.accent = "#00aa55";
+            compare(Theme.palette.accent, Qt.color("#ff00ff"));
+            compare(reads.count.accent, 0);
+            compare(reads.count.selection, 0);
+            live.dark.text = "#cccccc";
+            compare(reads.text, Qt.color("#cccccc"));
+            compare(reads.count.text, 1);
+            compare(reads.count.accent, 0);
+        }
+
+        function test_a_text_style_follows_the_text_it_takes_its_colour_from() {
+            Theme.spec = live;
+            const body = Theme.look.textStyles.body, secondary = Theme.look.textStyles.secondary;
+            live.dark.text = "#cccccc";
+            live.dark.textSecondary = "#999999";
+            compare(body.color, Qt.color("#cccccc"));
+            compare(secondary.color, Qt.color("#999999"));
+        }
+
+        function test_a_part_that_looks_the_same_is_not_drawn_again() {
+            Theme.spec = live;
+            const style = Theme.look.button;
+            tryCompare(resting, "fill", Qt.color("#336699"));
+            wait(100);                              // what the switch has to draw
+            frames.clear();
+            style.pressed.fill = "#ff0000";         // it is not pressed
+            wait(100);
+            compare(frames.count, 0);
+            style.rest.fill = "#993366";
+            tryVerify(() => frames.count > 0);
+            const shown = grabImage(resting);
+            compare(shown.pixel(20, 10), Qt.color("#993366"));
+            style.rest.fill = "#336699";
         }
 
         // ---- The roles every application needs

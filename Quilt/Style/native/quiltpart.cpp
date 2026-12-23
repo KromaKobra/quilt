@@ -134,7 +134,8 @@ void QuiltPart::connectTheme()
         named = style != nullptr;
         if (!style)
             style = m_theme->look()->style(m_kind);
-        m_themeConnections << connect(m_theme->palette(), &QuiltPalette::changed, this, [this] { restyle(); });
+        // The ink of a style that sets none. Its other colours arrive through the style.
+        m_themeConnections << connect(m_theme->palette(), &QuiltPalette::textChanged, this, [this] { restyle(); });
         m_themeConnections << connect(m_theme->metrics(), &QuiltMetrics::changed, this, [this] {
             restyle();
             layoutRing();

@@ -7,9 +7,11 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
-// The plain values a theme is made of, in four groups. Each is a QObject
-// with one `changed` signal: values rarely change once a theme is built, and
-// one signal keeps every group to a single connection per binding.
+// The plain values a theme is made of, in four groups. Type, metrics and
+// motion have one `changed` signal each: they rarely change once a theme is
+// built. A palette's roles have one each, because an application may change a
+// colour while the user drags it, and every binding that reads a role would
+// otherwise be worked out again for each role that moves.
 //
 //     ThemeSpec {
 //         light: Colors { surface: "#e6e8ef"; accent: "#ff5f2e" }
@@ -27,77 +29,79 @@ class QuiltPalette : public QObject
     Q_OBJECT
     QML_NAMED_ELEMENT(Colors)
     // Surfaces, furthest to nearest
-    Q_PROPERTY(QColor canvas MEMBER m_canvas NOTIFY changed)
-    Q_PROPERTY(QColor surface MEMBER m_surface NOTIFY changed)
-    Q_PROPERTY(QColor raised MEMBER m_raised NOTIFY changed)
-    Q_PROPERTY(QColor control MEMBER m_control NOTIFY changed)
-    Q_PROPERTY(QColor controlHover MEMBER m_controlHover NOTIFY changed)
-    Q_PROPERTY(QColor controlFill MEMBER m_controlFill NOTIFY changed)
-    Q_PROPERTY(QColor border MEMBER m_border NOTIFY changed)
-    Q_PROPERTY(QColor controlBorder MEMBER m_controlBorder NOTIFY changed)
-    Q_PROPERTY(QColor panelOutline MEMBER m_panelOutline NOTIFY changed)
-    Q_PROPERTY(QColor shadow MEMBER m_shadow NOTIFY changed)
-    Q_PROPERTY(QColor well MEMBER m_well NOTIFY changed)
+    Q_PROPERTY(QColor canvas MEMBER m_canvas NOTIFY canvasChanged)
+    Q_PROPERTY(QColor surface MEMBER m_surface NOTIFY surfaceChanged)
+    Q_PROPERTY(QColor raised MEMBER m_raised NOTIFY raisedChanged)
+    Q_PROPERTY(QColor control MEMBER m_control NOTIFY controlChanged)
+    Q_PROPERTY(QColor controlHover MEMBER m_controlHover NOTIFY controlHoverChanged)
+    Q_PROPERTY(QColor controlFill MEMBER m_controlFill NOTIFY controlFillChanged)
+    Q_PROPERTY(QColor border MEMBER m_border NOTIFY borderChanged)
+    Q_PROPERTY(QColor controlBorder MEMBER m_controlBorder NOTIFY controlBorderChanged)
+    Q_PROPERTY(QColor panelOutline MEMBER m_panelOutline NOTIFY panelOutlineChanged)
+    Q_PROPERTY(QColor shadow MEMBER m_shadow NOTIFY shadowChanged)
+    Q_PROPERTY(QColor well MEMBER m_well NOTIFY wellChanged)
     // The two halves of a soft shadow pair: light from the top left, shade
     // to the bottom right. Transparent in a flat theme.
-    Q_PROPERTY(QColor highlight MEMBER m_highlight NOTIFY changed)
-    Q_PROPERTY(QColor lowlight MEMBER m_lowlight NOTIFY changed)
+    Q_PROPERTY(QColor highlight MEMBER m_highlight NOTIFY highlightChanged)
+    Q_PROPERTY(QColor lowlight MEMBER m_lowlight NOTIFY lowlightChanged)
     // Text
-    Q_PROPERTY(QColor text MEMBER m_text NOTIFY changed)
-    Q_PROPERTY(QColor textSecondary MEMBER m_textSecondary NOTIFY changed)
-    Q_PROPERTY(QColor textTertiary MEMBER m_textTertiary NOTIFY changed)
+    Q_PROPERTY(QColor text MEMBER m_text NOTIFY textChanged)
+    Q_PROPERTY(QColor textSecondary MEMBER m_textSecondary NOTIFY textSecondaryChanged)
+    Q_PROPERTY(QColor textTertiary MEMBER m_textTertiary NOTIFY textTertiaryChanged)
     // Meaning
-    Q_PROPERTY(QColor accent MEMBER m_accent NOTIFY changed)
-    Q_PROPERTY(QColor accentInk MEMBER m_accentInk NOTIFY changed)
-    Q_PROPERTY(QColor driven MEMBER m_driven NOTIFY changed)
-    Q_PROPERTY(QColor error MEMBER m_error NOTIFY changed)
-    Q_PROPERTY(QColor warning MEMBER m_warning NOTIFY changed)
-    Q_PROPERTY(QColor success MEMBER m_success NOTIFY changed)
-    Q_PROPERTY(QColor danger MEMBER m_danger NOTIFY changed)
-    Q_PROPERTY(QColor dangerInk MEMBER m_dangerInk NOTIFY changed)
+    Q_PROPERTY(QColor accent MEMBER m_accent NOTIFY accentChanged)
+    Q_PROPERTY(QColor accentInk MEMBER m_accentInk NOTIFY accentInkChanged)
+    Q_PROPERTY(QColor driven MEMBER m_driven NOTIFY drivenChanged)
+    Q_PROPERTY(QColor error MEMBER m_error NOTIFY errorChanged)
+    Q_PROPERTY(QColor warning MEMBER m_warning NOTIFY warningChanged)
+    Q_PROPERTY(QColor success MEMBER m_success NOTIFY successChanged)
+    Q_PROPERTY(QColor danger MEMBER m_danger NOTIFY dangerChanged)
+    Q_PROPERTY(QColor dangerInk MEMBER m_dangerInk NOTIFY dangerInkChanged)
     // Derived
-    Q_PROPERTY(QColor accent2 READ accent2 WRITE setAccent2 RESET resetAccent2 NOTIFY changed)  // the accent gradient's far end
-    Q_PROPERTY(QColor selection READ selection WRITE setSelection RESET resetSelection NOTIFY changed)
-    Q_PROPERTY(QColor textSelection READ textSelection WRITE setTextSelection RESET resetTextSelection NOTIFY changed)
-    Q_PROPERTY(QColor rowHover READ rowHover WRITE setRowHover RESET resetRowHover NOTIFY changed)
-    Q_PROPERTY(QColor focus READ focus WRITE setFocus RESET resetFocus NOTIFY changed)
-    Q_PROPERTY(QColor fillInk READ fillInk WRITE setFillInk RESET resetFillInk NOTIFY changed)
+    Q_PROPERTY(QColor accent2 READ accent2 WRITE setAccent2 RESET resetAccent2 NOTIFY accent2Changed)  // the accent gradient's far end
+    Q_PROPERTY(QColor selection READ selection WRITE setSelection RESET resetSelection NOTIFY selectionChanged)
+    Q_PROPERTY(QColor textSelection READ textSelection WRITE setTextSelection RESET resetTextSelection NOTIFY textSelectionChanged)
+    Q_PROPERTY(QColor rowHover READ rowHover WRITE setRowHover RESET resetRowHover NOTIFY rowHoverChanged)
+    Q_PROPERTY(QColor focus READ focus WRITE setFocus RESET resetFocus NOTIFY focusChanged)
+    Q_PROPERTY(QColor fillInk READ fillInk WRITE setFillInk RESET resetFillInk NOTIFY fillInkChanged)
     // What a window is dimmed with behind a modal popup.
-    Q_PROPERTY(QColor scrim READ scrim WRITE setScrim RESET resetScrim NOTIFY changed)
+    Q_PROPERTY(QColor scrim READ scrim WRITE setScrim RESET resetScrim NOTIFY scrimChanged)
     // Whether this is a dark palette (light text on dark surfaces).
-    Q_PROPERTY(bool dark MEMBER m_dark NOTIFY changed)
+    Q_PROPERTY(bool dark MEMBER m_dark NOTIFY darkChanged)
 
 public:
     explicit QuiltPalette(QObject *parent = nullptr);
 
     QColor accent2() const { return m_accent2.isValid() ? m_accent2 : m_accent; }
-    void setAccent2(const QColor &c) { set(m_accent2, c); }
-    void resetAccent2() { set(m_accent2, QColor()); }
+    void setAccent2(const QColor &c) { set(m_accent2, c, &QuiltPalette::accent2Changed); }
+    void resetAccent2() { set(m_accent2, QColor(), &QuiltPalette::accent2Changed); }
     QColor selection() const { return m_selection.isValid() ? m_selection : alpha(m_accent, 0.18); }
-    void setSelection(const QColor &c) { set(m_selection, c); }
-    void resetSelection() { set(m_selection, QColor()); }
+    void setSelection(const QColor &c) { set(m_selection, c, &QuiltPalette::selectionChanged); }
+    void resetSelection() { set(m_selection, QColor(), &QuiltPalette::selectionChanged); }
     QColor textSelection() const { return m_textSelection.isValid() ? m_textSelection : alpha(m_accent, 0.38); }
-    void setTextSelection(const QColor &c) { set(m_textSelection, c); }
-    void resetTextSelection() { set(m_textSelection, QColor()); }
+    void setTextSelection(const QColor &c) { set(m_textSelection, c, &QuiltPalette::textSelectionChanged); }
+    void resetTextSelection() { set(m_textSelection, QColor(), &QuiltPalette::textSelectionChanged); }
     QColor rowHover() const { return m_rowHover.isValid() ? m_rowHover : alpha(m_text, m_dark ? 0.035 : 0.045); }
-    void setRowHover(const QColor &c) { set(m_rowHover, c); }
-    void resetRowHover() { set(m_rowHover, QColor()); }
+    void setRowHover(const QColor &c) { set(m_rowHover, c, &QuiltPalette::rowHoverChanged); }
+    void resetRowHover() { set(m_rowHover, QColor(), &QuiltPalette::rowHoverChanged); }
     QColor focus() const { return m_focus.isValid() ? m_focus : m_accent; }
-    void setFocus(const QColor &c) { set(m_focus, c); }
-    void resetFocus() { set(m_focus, QColor()); }
+    void setFocus(const QColor &c) { set(m_focus, c, &QuiltPalette::focusChanged); }
+    void resetFocus() { set(m_focus, QColor(), &QuiltPalette::focusChanged); }
     QColor fillInk() const { return m_fillInk.isValid() ? m_fillInk : m_text; }
-    void setFillInk(const QColor &c) { set(m_fillInk, c); }
-    void resetFillInk() { set(m_fillInk, QColor()); }
+    void setFillInk(const QColor &c) { set(m_fillInk, c, &QuiltPalette::fillInkChanged); }
+    void resetFillInk() { set(m_fillInk, QColor(), &QuiltPalette::fillInkChanged); }
     QColor scrim() const { return m_scrim.isValid() ? m_scrim : alpha(m_canvas, 0.6); }
-    void setScrim(const QColor &c) { set(m_scrim, c); }
-    void resetScrim() { set(m_scrim, QColor()); }
+    void setScrim(const QColor &c) { set(m_scrim, c, &QuiltPalette::scrimChanged); }
+    void resetScrim() { set(m_scrim, QColor(), &QuiltPalette::scrimChanged); }
 
     QColor text() const { return m_text; }
     QColor textSecondary() const { return m_textSecondary; }
     QColor textTertiary() const { return m_textTertiary; }
 
-    // Copies every role, derived ones as set (not as computed).
-    void copyFrom(const QuiltPalette *other);
+    // Takes every role from another palette, derived ones as set (not as
+    // computed), with `overrides` (by role name) on top. Only the roles that
+    // end up different are announced.
+    void copyFrom(const QuiltPalette *other, const QVariantMap &overrides);
 
     static QColor alpha(const QColor &c, qreal a)
     {
@@ -107,15 +111,47 @@ public:
     }
 
 signals:
-    void changed();
+    void changed();     // after any role's own signal
+    void canvasChanged();
+    void surfaceChanged();
+    void raisedChanged();
+    void controlChanged();
+    void controlHoverChanged();
+    void controlFillChanged();
+    void borderChanged();
+    void controlBorderChanged();
+    void panelOutlineChanged();
+    void shadowChanged();
+    void wellChanged();
+    void highlightChanged();
+    void lowlightChanged();
+    void textChanged();
+    void textSecondaryChanged();
+    void textTertiaryChanged();
+    void accentChanged();
+    void accentInkChanged();
+    void drivenChanged();
+    void errorChanged();
+    void warningChanged();
+    void successChanged();
+    void dangerChanged();
+    void dangerInkChanged();
+    void accent2Changed();
+    void selectionChanged();
+    void textSelectionChanged();
+    void rowHoverChanged();
+    void focusChanged();
+    void fillInkChanged();
+    void scrimChanged();
+    void darkChanged();
 
 private:
-    void set(QColor &member, const QColor &c)
+    void set(QColor &member, const QColor &c, void (QuiltPalette::*notify)())
     {
         if (member == c)
             return;
         member = c;
-        emit changed();
+        emit (this->*notify)();
     }
 
     QColor m_canvas, m_surface, m_raised, m_control, m_controlHover, m_controlFill, m_border;
