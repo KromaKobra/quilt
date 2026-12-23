@@ -373,6 +373,172 @@ TestCase {
         compare(l2.rects[root.children[0].id].width, 50);      // stopped by a's minimum
     }
 
+    // ---- pulling a split line past a panel's minimum ---------------------------
+
+    // Follows a pointer to each of these distances past a minimum of 220 px.
+    function pulled(...distances) {
+        const state = Tree.startPull();
+        distances.forEach(past => Tree.followPull(state, past, 220));
+        return state;
+    }
+
+    // How far a panel gives way for a pointer that far on.
+    function give(distance) { return 24 * (1 - Math.exp(-0.65 * distance / 24)); }
+
+    function test_pull_gives_way_less_and_less() {
+        compare(pulled(0).size, 220);
+        fuzzyCompare(pulled(10).size, 220 - give(10), 0.001);
+        fuzzyCompare(pulled(59).size, 220 - give(59), 0.001);
+        const first = 220 - pulled(10).size, second = pulled(10).size - pulled(20).size;
+        verify(first > second && second > 0);
+        verify(220 - pulled(59).size < 24);
+    }
+
+    function test_pull_snaps_shut_and_open() {
+        verify(!pulled(59).shut);
+        verify(pulled(60).shut);
+        compare(pulled(60).size, 0);
+        // Within 40 px of the minimum it is open again...
+        verify(pulled(60, 41).shut);
+        verify(!pulled(60, 40).shut);
+        // ...and so it is 64 px back from the furthest the pointer got.
+        verify(pulled(160, 97).shut);
+        verify(!pulled(160, 96).shut);
+        verify(pulled(100, 160, 97).shut);
+    }
+
+    function test_pull_shows_the_way_back_while_shut() {
+        fuzzyCompare(pulled(160, 140).size, give(20), 0.001);
+        compare(pulled(160, 140, 170).size, 0);
+    }
+
+    function test_pull_resists_again_from_where_it_opened() {
+        compare(pulled(160, 96).size, 220);
+        fuzzyCompare(pulled(160, 96, 106).size, 220 - give(10), 0.001);
+        // It takes 40 px more to shut it again, or 60 px past the minimum if that is further.
+        verify(!pulled(160, 96, 135).shut);
+        verify(pulled(160, 96, 136).shut);
+        verify(!pulled(160, 96, 10, 59).shut);
+        verify(pulled(160, 96, 10, 60).shut);
+        // Once the pointer has been back to the minimum it starts over.
+        fuzzyCompare(pulled(160, 0, 10).size, 220 - give(10), 0.001);
+    }
+
+    function test_pull_progress() {
+        compare(pulled(0).progress, 0);
+        compare(pulled(30).progress, 0.5);
+        compare(pulled(60).progress, 0);
+        compare(pulled(160, 96).progress, 0);
+        compare(pulled(160, 96, 116).progress, 0.5);
+    }
+
+    // The panels that each direction of a line would close. `states` are its handles.
+    function closes(states, canClose, alone) {
+        const found = Tree.pullable(states, canClose || (() => true), alone);
+        return [found.a, found.b].map(end => end ? end.map(one => Tree.panelIds(one.node).join("+")).join(" ") : "");
+    }
+    // The same for the handle between a tree's first two children.
+    function ends(json, canClose, alone) {
+        const root = Tree.parse(json), l = Tree.computeLayout(root, 900, 900, { gap: 0 });
+        return closes([Tree.beginResize(root, l, root.id, 0, { gap: 0 })], canClose, alone);
+    }
+    // And for every upright handle of a tree, as one line.
+    function lineEnds(root, opts, alone) {
+        const l = Tree.computeLayout(root, 800, 600, opts);
+        return closes(verticalHandles(l).map(k => Tree.beginResize(root, l, l.handles[k].splitId, l.handles[k].index, opts)), null, alone);
+    }
+
+    function test_a_pull_closes_what_the_line_touches() {
+        compare(ends({ row: [ { tabs: ["a"] }, { tabs: ["b"] } ] }), ["a", "b"]);
+        compare(ends({ column: [ { tabs: ["a"] }, { tabs: ["b"] } ] }), ["a", "b"]);
+        // All the tabs of a group, and everything along the line.
+        compare(ends({ row: [ { tabs: ["a", "tab"] }, { tabs: ["b"] } ] }), ["a+tab", "b"]);
+        compare(ends({ row: [ { tabs: ["a"] }, { column: [ { tabs: ["b"] }, { tabs: ["c"] } ] } ] }), ["a", "b+c"]);
+        // Not if one of them has another behind it, which the line doesn't touch.
+        compare(ends({ row: [ { tabs: ["a"] }, { column: [ { row: [ { tabs: ["b"] }, { tabs: ["behind"] } ] }, { tabs: ["c"] } ] } ] }), ["a", ""]);
+        // Not if one of them can't close.
+        compare(ends({ row: [ { tabs: ["a"] }, { tabs: ["b"] } ] }, id => id !== "b"), ["a", ""]);
+        compare(ends({ row: [ { tabs: ["a", "tab"] }, { column: [ { tabs: ["b"] }, { tabs: ["c"] } ] } ] }, id => id !== "tab" && id !== "c"), ["", ""]);
+    }
+
+    function test_a_line_of_several_handles_closes_what_is_along_it() {
+        compare(lineEnds(gridRows(), { gap: 0 }), ["a c", "b d"]);
+        // The line stops where the largest minimum is, and takes the others along.
+        const opts = { gap: 0, constraints: id => ({ minimumWidth: id === "a" ? 200 : 50, minimumHeight: 0,
+                                                     maximumWidth: Infinity, maximumHeight: Infinity }) };
+        compare(lineEnds(gridRows(), opts), ["a c", "b d"]);
+    }
+
+    // Moving the line can bring only the narrow one to its minimum. The wide one
+    // has room left, so nobody has asked to close it.
+    function test_a_line_closes_only_panels_of_one_size() {
+        const root = Tree.parse({ column: [ { row: [ { tabs: ["a"], size: 0.5 }, { tabs: ["b"], size: 0.2 }, { tabs: ["c"], size: 0.3 } ] },
+                                            { row: [ { tabs: ["d"], size: 0.5 }, { tabs: ["e"], size: 0.5 } ] } ] });
+        const l = Tree.computeLayout(root, 800, 600, { gap: 0 });
+        compare(closes(root.children.map(row => Tree.beginResize(root, l, row.id, 0, { gap: 0 }))), ["a d", ""]);
+    }
+
+    // A Ctrl-drag, which is for one panel.
+    function test_a_pull_can_be_for_one_panel_alone() {
+        compare(ends({ row: [ { tabs: ["a", "tab"] }, { column: [ { tabs: ["b"] }, { tabs: ["c"] } ] } ] }, null, true), ["a+tab", ""]);
+        compare(lineEnds(gridRows(), { gap: 0 }, true), ["", ""]);
+    }
+
+    function test_a_panel_kept_big_by_its_neighbour_is_not_pulled_shut() {
+        const opts = { gap: 0, constraints: id => ({ minimumWidth: 50, minimumHeight: 0,
+                                                     maximumWidth: id === "b" ? 400 : Infinity, maximumHeight: Infinity }) };
+        const root = Tree.parse({ row: [ { tabs: ["a"] }, { tabs: ["b"] } ] });
+        const l = Tree.computeLayout(root, 600, 100, opts);
+        compare(closes([Tree.beginResize(root, l, root.id, 0, opts)]), ["", "b"]);
+    }
+
+    function test_a_squeezed_layout_leaves_the_tree_alone() {
+        const root = Tree.parse({ row: [ { tabs: ["a"] }, { tabs: ["b"] }, { tabs: ["c"] } ] });
+        const before = JSON.stringify(root), ids = root.children.map(c => c.id);
+        const widths = squeeze => {
+            const l = Tree.computeLayout(root, 912, 100, { gap: 6, squeeze: squeeze });
+            compare(l.handles[root.id + ":0"].x, l.rects[ids[0]].width);
+            return ids.map(id => l.rects[id].width);
+        };
+        compare(widths(null), [300, 300, 300]);
+        compare(widths([]), [300, 300, 300]);
+        compare(widths([{ id: ids[1], into: ids[0], size: 40 }]), [560, 40, 300]);
+        compare(widths([{ id: ids[1], into: ids[2], size: 0 }]), [300, 0, 600]);
+        compare(widths([{ id: "gone", into: ids[2], size: 0 }]), [300, 300, 300]);
+        compare(JSON.stringify(root), before);
+    }
+
+    function test_several_squeezed_at_once() {
+        const root = gridRows(), rows = root.children;
+        const l = Tree.computeLayout(root, 800, 600, { gap: 0, squeeze: rows.map(row => ({ id: row.children[0].id, into: row.children[1].id, size: 30 })) });
+        compare(rows.map(row => row.children.map(c => l.rects[c.id].width)), [[30, 770], [30, 770]]);
+    }
+
+    function test_restore_resize_is_exact() {
+        const root = Tree.parse({ row: [ { tabs: ["a"], size: 0.123456 }, { tabs: ["b"] } ] });
+        const l = Tree.computeLayout(root, 777, 100, { gap: 0 }), before = root.children.map(c => c.size);
+        const st = Tree.beginResize(root, l, root.id, 0, { gap: 0 });
+        Tree.applyResize(st, 100);
+        verify(root.children[0].size !== before[0]);
+        Tree.restoreResize(st);
+        compare(root.children.map(c => c.size), before);
+    }
+
+    function test_the_space_of_a_removed_panel_goes_to_the_side_asked_for() {
+        const without = (id, side) => sizes(Tree.removePanel(Tree.parse(
+            { row: [ { tabs: ["a"], size: 0.2 }, { tabs: ["b"], size: 0.3 }, { tabs: ["c"], size: 0.5 } ] }), id, side));
+        compare(without("b"), [0.5, 0.5]);
+        compare(without("b", "left"), [0.5, 0.5]);
+        compare(without("b", "right"), [0.2, 0.8]);
+        // There is nothing on that side, or it is not a side of this split.
+        compare(without("a", "left"), [0.5, 0.5]);
+        compare(without("c", "right"), [0.2, 0.8]);
+        compare(without("b", "bottom"), [0.5, 0.5]);
+        const column = Tree.removePanel(Tree.parse({ column: [ { tabs: ["a"], size: 0.2 }, { tabs: ["b"], size: 0.3 },
+                                                               { tabs: ["c"], size: 0.5 } ] }), "b", "bottom");
+        compare(sizes(column), [0.2, 0.8]);
+    }
+
     // ---- panels that can't share a tab group ---------------------------------
 
     function soloTools(id) { return id !== "tools"; }

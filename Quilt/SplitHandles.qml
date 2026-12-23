@@ -16,7 +16,8 @@ import Quilt.Style
 // How it works: a HoverHandler follows the pointer and asks the area which
 // handle (if any) is under it, to set the cursor and the highlight. A
 // DragHandler starts and follows the drag, calling area.beginResize(),
-// area.resize() and area.endResize() (in DockArea.qml), which do the work.
+// area.resize() and area.endResize() (in DockArea.qml), which do the work. A
+// line that is pulled past a panel's minimum is SplitPull.qml's.
 Item {
     id: handles
 
@@ -112,6 +113,8 @@ Item {
         }
         // Every pointer move during the drag.
         onCentroidChanged: if (active) handles.follow()
+        // Something else took the pointer. It comes after onActiveChanged.
+        onCanceled: handles.area.cancelResize()
     }
 
     // This item never moves, so the pointer's offset from the press point is

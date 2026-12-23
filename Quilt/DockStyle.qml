@@ -23,6 +23,7 @@ QtObject {
     property bool allowMaximize: true              // allow a group to cover its neighbours
     property real handleGrabSize: 8                 // grab width of split handles, even when gap is 0
     property real snapDistance: 10                  // a dragged split line snaps onto one this close
+    property bool pullToClose: false                // pulling a split line well past a panel's minimum closes the panel
     property real dropIndicatorSize: 36             // the "dock at full edge" squares shown while dragging
     property int animationDuration: theme.motion.durationLayout    // 0 disables layout animations
     property int easing: theme.motion.easing        // the animation curve (an Easing type)

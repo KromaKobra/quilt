@@ -64,6 +64,36 @@ Set `movable: false` to lock a panel in place. A group drag leaves locked tabs
 behind, and can't start while the tab in view is locked. A group that includes
 a `floatable: false` panel can't leave the main window.
 
+## Closing a panel by its edge
+
+Set `style.pullToClose: true` to let people pull a panel shut. A split line
+that has pushed a panel to its minimum can be pulled on: the panel resists,
+snaps shut 60 px further, and closes if it is let go there. Pulling back opens
+it again. The neighbour across the line gets the space.
+
+What snaps shut closes: every panel along the line, and every tab of a group.
+Ctrl-dragging moves a single segment of a line, and closes one group at most.
+The line stops at the minimum, as it does without the option, when
+
+- one of the panels has `closable: false`, also if its tab isn't in view;
+- there is another panel behind one of them, which the line doesn't touch;
+- the line runs past several rows (or columns) and the panels beside it aren't
+  equally deep. Only the narrowest is at its minimum then.
+
+To ask first, or to do more than close the panels, handle the signal:
+
+```qml
+DockArea {
+    style.pullToClose: true
+    onPanelsPulledShut: event => {
+        if (!event.panelIds.some(hasUnsavedEdits))
+            return                     // Quilt closes them
+        event.accepted = false         // they spring back to their size
+        confirmClose(() => closePanels(event.panelIds, event.side))
+    }
+}
+```
+
 ## Pop-out windows
 
 - The new window is a full dock host, so other panels can be docked into it.

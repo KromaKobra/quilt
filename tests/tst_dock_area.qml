@@ -69,6 +69,15 @@ Item {
         }
     }
 
+    // Takes a drag away from whatever has it.
+    DragHandler {
+        id: thief
+        enabled: false
+        target: null
+        dragThreshold: 300
+        grabPermissions: PointerHandler.CanTakeOverFromAnything
+    }
+
     // The tests. `name` prefixes every result line (Name::test_function).
     TestCase {
         id: test
@@ -82,6 +91,10 @@ Item {
             area = createTemporaryObject(dockComponent, root);
             verify(area);
             verify(area.isMain);
+        }
+
+        function cleanup() {
+            Theme.reduceMotion = false;
         }
 
         // A tree as short text, e.g. "row(tabs[a*],tabs[b*])" (* marks the
@@ -704,6 +717,333 @@ Item {
             dragLine(g, 600, 200, 6, 0, Qt.ControlModifier);
             dragLine(g, 600, 600, 3, 0, Qt.ControlModifier);
             compare([widthOf(g, "a"), widthOf(g, "c")], [604, 601]);
+        }
+
+        // ---- pulling a panel shut ---------------------------------------------
+        //
+        // The panels have the default minimum of 120 x 80. The strip comes on top
+        // of a height.
+
+        // An area whose split lines can close panels.
+        function pullable(layout) {
+            const g = grid(layout);
+            g.style.pullToClose = true;
+            // One that isn't in the layout has joined "a" as a tab.
+            if (!JSON.stringify(layout).includes('"d"'))
+                g.closePanel("d");
+            return g;
+        }
+        readonly property var three: ({ row: [ { tabs: ["a"] }, { tabs: ["b"] }, { tabs: ["c"] } ] })
+        readonly property var threeRows: ({ column: [ { tabs: ["a"] }, { tabs: ["b"] }, { tabs: ["c"] } ] })
+
+        function panelsOf(g) { return Tree.panelIds(g.root); }
+        // A panel's extent along the line's direction of travel.
+        function extent(g, id, across) { return across ? widthOf(g, id) : heightOf(g, id); }
+        function least(g, across) { return across ? 120 : 80 + g.style.tabHeight; }
+
+        // Presses the line after panel `first` and moves it by each distance in turn.
+        // Returns the function that lets go.
+        function pull(g, first, across, distances, modifiers) {
+            const r = stackRect(first, g), mods = modifiers || Qt.NoModifier;
+            const x = across ? r.x + r.width + 2 : r.x + r.width / 2, y = across ? r.y + r.height / 2 : r.y + r.height + 2;
+            let at = Qt.point(x, y);
+            mousePress(g, x, y, Qt.LeftButton, mods);
+            distances.forEach(d => {
+                at = across ? Qt.point(x + d, y) : Qt.point(x, y + d);
+                mouseMove(g, at.x, at.y, -1, Qt.LeftButton, mods);
+            });
+            return () => mouseRelease(g, at.x, at.y, Qt.LeftButton, mods);
+        }
+
+        function test_pulling_a_panel_shut_closes_it_data() {
+            return [ { tag: "left", layout: three, across: true, by: -1, closes: "a", grows: "b" },
+                     { tag: "right", layout: three, across: true, by: 1, closes: "b", grows: "a" },
+                     { tag: "up", layout: threeRows, across: false, by: -1, closes: "a", grows: "b" },
+                     { tag: "down", layout: threeRows, across: false, by: 1, closes: "b", grows: "a" } ];
+        }
+        function test_pulling_a_panel_shut_closes_it(data) {
+            const g = pullable(data.layout), room = extent(g, data.closes, data.across) - least(g, data.across);
+            const both = extent(g, "a", data.across) + extent(g, "b", data.across), last = extent(g, "c", data.across);
+            const letGo = pull(g, "a", data.across, [data.by * (room + 30), data.by * (room + 70)]);
+            compare(panelsOf(g), ["a", "b", "c"]);
+            tryVerify(() => extent(g, data.closes, data.across) === 0);
+            compare(extent(g, data.grows, data.across), both);
+            letGo();
+            tryVerify(() => !g.resizing);
+            compare(panelsOf(g), [data.grows, "c"]);
+            verify(!g.panel(data.closes).isOpen);
+            // The space went across the line. All that is left to share is the 4 px gap.
+            verify(Math.abs(extent(g, data.grows, data.across) - both) <= 4);
+            verify(Math.abs(extent(g, "c", data.across) - last) <= 2);
+            verify(!g.settling);
+        }
+
+        // Without a graphics card, a Shape ignores a clip that has no size.
+        function test_a_panel_that_is_shut_draws_nothing_data() {
+            return [ { tag: "width", layout: three, across: true }, { tag: "height", layout: threeRows, across: false } ];
+        }
+        function test_a_panel_that_is_shut_draws_nothing(data) {
+            const g = pullable(data.layout), room = extent(g, "b", data.across) - least(g, data.across);
+            const icon = createTemporaryQmlObject('import QtQuick; import Quilt.Style; Item { clip: true; anchors.fill: parent;'
+                + 'Icon { name: "trash"; size: 40; x: 40; y: 20; color: "red" } }', g.panel("b"));
+            const letGo = pull(g, "a", data.across, [room + 30, room + 70]);
+            tryVerify(() => extent(g, "b", data.across) === 0);
+            const shut = grabImage(g);
+            icon.visible = false;
+            verify(shut.equals(grabImage(g)));
+            letGo();
+            tryVerify(() => !g.resizing);
+        }
+
+        function test_letting_go_early_springs_back() {
+            const g = pullable(three), room = widthOf(g, "a") - 120;
+            const letGo = pull(g, "a", true, [-room, -room - 50]);
+            verify(widthOf(g, "a") < 120 && widthOf(g, "a") > 96);
+            letGo();
+            verify(!g.resizing);
+            verify(g.settling);
+            tryVerify(() => !g.settling);
+            compare(widthOf(g, "a"), 120);
+            compare(panelsOf(g), ["a", "b", "c"]);
+        }
+
+        function test_reduced_motion_does_not_spring() {
+            Theme.reduceMotion = true;
+            const g = pullable(three), room = widthOf(g, "a") - 120;
+            pull(g, "a", true, [-room - 50])();
+            verify(!g.settling);
+            compare(widthOf(g, "a"), 120);
+            const letGo = pull(g, "a", true, [-70]);
+            compare(widthOf(g, "a"), 0);
+            letGo();
+            tryVerify(() => !g.resizing);
+            compare(panelsOf(g), ["b", "c"]);
+        }
+
+        function test_a_pull_can_go_there_and_back() {
+            const g = pullable(three), room = widthOf(g, "a") - 120, wide = widthOf(g, "a");
+            const letGo = pull(g, "a", true, [-room - 70, -room - 10, -room - 90, -room, -30]);
+            tryVerify(() => widthOf(g, "a") === wide - 30);
+            letGo();
+            compare(panelsOf(g), ["a", "b", "c"]);
+            tryVerify(() => !g.settling);
+            compare(widthOf(g, "a"), wide - 30);
+        }
+
+        // Everything along the line, whichever way the tree is built. The other
+        // side gets the space, each panel its own part.
+        function test_a_line_closes_every_panel_along_it_data() {
+            const beside = { row: [ { tabs: ["a"] }, { column: [ { tabs: ["b"] }, { tabs: ["c"] } ] }, { tabs: ["d"] } ] };
+            const above = { column: [ { row: [ { tabs: ["a"] }, { tabs: ["b"] } ] }, { tabs: ["c"] }, { tabs: ["d"] } ] };
+            return [ { tag: "two rows, left", layout: gridRows, across: true, by: -1, closes: ["a", "c"], left: "column(tabs[b*],tabs[d*])" },
+                     { tag: "two rows, right", layout: gridRows, across: true, by: 1, closes: ["b", "d"], left: "column(tabs[a*],tabs[c*])" },
+                     { tag: "two columns, left", layout: gridColumns, across: true, by: -1, closes: ["a", "c"], left: "column(tabs[b*],tabs[d*])" },
+                     { tag: "two rows, up", layout: gridRows, across: false, by: -1, closes: ["a", "b"], left: "row(tabs[c*],tabs[d*])" },
+                     { tag: "one beside two", layout: beside, across: true, by: 1, closes: ["b", "c"], left: "row(tabs[a*],tabs[d*])" },
+                     { tag: "two above one", layout: above, across: false, by: -1, closes: ["a", "b"], left: "column(tabs[c*],tabs[d*])" } ];
+        }
+        function test_a_line_closes_every_panel_along_it(data) {
+            const g = pullable(data.layout), room = extent(g, data.closes[0], data.across) - least(g, data.across);
+            const before = shape(g.root), last = extent(g, "d", data.across);
+            let changes = 0, asked = [];
+            g.layoutChanged.connect(() => changes += 1);
+            g.panelsPulledShut.connect(event => asked.push(event.panelIds.join() + " " + event.side));
+            const letGo = pull(g, "a", data.across, [data.by * (room + 30), data.by * (room + 70)]);
+            tryVerify(() => data.closes.every(id => extent(g, id, data.across) === 0));
+            compare(shape(g.root), before);
+            const held = panelsOf(g).filter(id => !data.closes.includes(id)).map(id => stackRect(id, g));
+            changes = 0;
+            letGo();
+            tryVerify(() => !g.resizing);
+            compare(shape(g.root), data.left);
+            const across = data.across ? (data.by < 0 ? "right" : "left") : (data.by < 0 ? "bottom" : "top");
+            compare(asked, [data.closes.join() + " " + across]);
+            verify(changes <= 2);                       // the closing, and the end of the drag
+            // Nothing moves, but for the gap that is left to share.
+            panelsOf(g).map(id => stackRect(id, g)).forEach((now, k) => {
+                for (const side of ["x", "y", "width", "height"])
+                    verify(Math.abs(now[side] - held[k][side]) <= 4, side + " of " + k + ": " + held[k][side] + " to " + now[side]);
+            });
+            verify(!g.settling);
+        }
+
+        function test_several_panels_spring_back_together() {
+            const g = pullable(gridRows), room = widthOf(g, "a") - 120;
+            const letGo = pull(g, "a", true, [-room - 50]);
+            verify(widthOf(g, "a") < 120 && widthOf(g, "a") > 96);
+            compare(widthOf(g, "c"), widthOf(g, "a"));
+            compare([g.panel("a").width, g.panel("c").width], [120, 120]);  // the content keeps its minimum
+            letGo();
+            tryVerify(() => !g.settling);
+            compare([widthOf(g, "a"), widthOf(g, "c")], [120, 120]);
+            compare(panelsOf(g), ["a", "b", "c", "d"]);
+        }
+
+        // The line stops at the largest minimum of the two.
+        function test_panels_with_other_minimums_close_together() {
+            const g = pullable(gridRows);
+            g.panel("a").minimumWidth = 240;
+            const letGo = pull(g, "a", true, [-widthOf(g, "a") + 240 - 30, -widthOf(g, "a") + 240 - 70]);
+            tryVerify(() => widthOf(g, "a") === 0 && widthOf(g, "c") === 0);
+            letGo();
+            tryVerify(() => !g.resizing);
+            compare(panelsOf(g), ["b", "d"]);
+        }
+
+        function test_a_group_of_tabs_closes_whole() {
+            const g = pullable({ row: [ { tabs: ["a", "d"] }, { tabs: ["b"] }, { tabs: ["c"] } ] });
+            pull(g, "a", true, [-widthOf(g, "a") + 120 - 70])();
+            tryVerify(() => !g.resizing);
+            compare(panelsOf(g), ["b", "c"]);
+        }
+
+        function test_ctrl_pulls_one_panel_of_a_line() {
+            const g = pullable(gridColumns);
+            const letGo = pull(g, "a", true, [-400, -560], Qt.ControlModifier);
+            letGo();
+            tryVerify(() => !g.resizing);
+            compare(shape(g.root), "column(tabs[b*],row(tabs[c*],tabs[d*]))");
+            compare(widthOf(g, "b"), 1200);
+        }
+
+        // Where a line can't be divided, a Ctrl-drag would close more than one.
+        function test_ctrl_never_closes_several() {
+            const g = pullable({ row: [ { tabs: ["a"] }, { column: [ { tabs: ["b"] }, { tabs: ["c"] } ] } ] });
+            pull(g, "a", true, [600], Qt.ControlModifier)();
+            verify(!g.resizing && !g.settling);
+            compare(panelsOf(g), ["a", "b", "c"]);
+            compare(widthOf(g, "b"), 120);
+        }
+
+        function test_what_cannot_close_stops_at_its_minimum_data() {
+            return [ { tag: "off" }, { tag: "not closable" }, { tag: "a tab" }, { tag: "one of two" }, { tag: "one behind" } ];
+        }
+        function test_what_cannot_close_stops_at_its_minimum(data) {
+            const layouts = {
+                "a tab": { row: [ { tabs: ["a", "d"] }, { tabs: ["b"] }, { tabs: ["c"] } ] },
+                "one of two": gridRows,
+                "one behind": { row: [ { column: [ { row: [ { tabs: ["c"] }, { tabs: ["a"] } ] }, { tabs: ["d"] } ] }, { tabs: ["b"] } ] }
+            };
+            const g = pullable(layouts[data.tag] || three);
+            if (data.tag === "off")
+                g.style.pullToClose = false;
+            const pinned = { "not closable": "a", "a tab": "d", "one of two": "c" }[data.tag];
+            if (pinned)
+                g.panel(pinned).closable = false;
+            const open = panelsOf(g);
+            const letGo = pull(g, "a", true, [-300, -560]);
+            compare(widthOf(g, "a"), 120);
+            letGo();
+            verify(!g.resizing && !g.settling);
+            compare(widthOf(g, "a"), 120);
+            compare(panelsOf(g), open);
+        }
+
+        function test_an_app_can_refuse_or_close_it_itself_data() {
+            const two = { row: [ { column: [ { tabs: ["a"] }, { tabs: ["d"] } ] }, { tabs: ["b"] }, { tabs: ["c"] } ] };
+            return [ { tag: "refuse", layout: three, ids: ["a"], closes: false }, { tag: "close", layout: three, ids: ["a"], closes: true },
+                     { tag: "refuse two", layout: two, ids: ["a", "d"], closes: false }, { tag: "close two", layout: two, ids: ["a", "d"], closes: true } ];
+        }
+        function test_an_app_can_refuse_or_close_it_itself(data) {
+            const g = pullable(data.layout), open = panelsOf(g), before = JSON.stringify(g.saveLayout()), wide = widthOf(g, "a");
+            let asked = null, during = "";
+            g.panelsPulledShut.connect(event => {
+                asked = event;
+                during = JSON.stringify(g.saveLayout());
+                event.accepted = false;
+                if (data.closes)
+                    g.closePanels(event.panelIds, event.side);
+            });
+            pull(g, "a", true, [-400])();
+            tryVerify(() => !g.resizing);
+            compare(asked.panelIds, data.ids);
+            compare(asked.side, "right");
+            compare(during, before);                    // the sizes are those from before the drag
+            tryVerify(() => !g.settling);
+            compare(panelsOf(g), data.closes ? ["b", "c"] : open);
+            if (!data.closes) {
+                compare(widthOf(g, "a"), wide);
+                compare(JSON.stringify(g.saveLayout()), before);
+            }
+        }
+
+        function test_content_keeps_its_minimum_and_stays_put() {
+            const g = pullable(three), a = g.panel("a"), b = g.panel("b");
+            let letGo = pull(g, "a", true, [-widthOf(g, "a") + 120 - 40]);
+            compare(a.width, 120);
+            compare(a.mapToItem(g, 0, 0).x, 0);
+            letGo();
+            tryVerify(() => !g.settling);
+            // The other side of a line: its far edge is the one that stays.
+            const right = stackRect("b", g).x + widthOf(g, "b");
+            letGo = pull(g, "a", true, [widthOf(g, "b") - 120 + 40]);
+            verify(widthOf(g, "b") < 120);
+            compare(b.width, 120);
+            compare(b.mapToItem(g, b.width, 0).x, right);
+            letGo();
+            tryVerify(() => !g.settling);
+            compare(b.width, 120);
+            // And it doesn't hang over once it has been closed and opened again.
+            pull(g, "a", true, [400])();
+            tryVerify(() => !b.isOpen);
+            b.open();
+            tryVerify(() => b.isOpen && b.width === b.parent.width);
+            compare(b.x, 0);
+        }
+
+        function test_a_pull_is_never_saved_as_a_size() {
+            const g = pullable(three), least = g.minimumWidth;
+            const letGo = pull(g, "a", true, [-277, -300, -390]);
+            compare(g.minimumWidth, least);
+            const saved = g.saveLayout().main.row.map(one => one.size);
+            fuzzyCompare(saved[0], 120 / 1192, 0.002);
+            letGo();
+        }
+
+        function test_an_interrupted_pull_closes_nothing_data() {
+            return [ { tag: "hidden" }, { tag: "taken" } ];
+        }
+        function test_an_interrupted_pull_closes_nothing(data) {
+            const g = pullable(three), wide = widthOf(g, "a");
+            let asked = 0;
+            g.panelsPulledShut.connect(() => asked += 1);
+            if (data.tag === "taken")
+                thief.enabled = true;       // takes the pointer 300 px on
+            const letGo = pull(g, "a", true, [-200, -390]);
+            if (data.tag === "taken")
+                verify(thief.active);
+            else
+                g.visible = false;
+            letGo();
+            wait(20);
+            thief.enabled = false;
+            g.visible = true;
+            tryVerify(() => !g.resizing && !g.settling);
+            compare(asked, 0);
+            compare(panelsOf(g), ["a", "b", "c"]);
+            compare(widthOf(g, "a"), wide);
+        }
+
+        function test_a_line_that_would_snap_can_still_be_pulled() {
+            // The lower line is 6 px from where the upper one stops, well within snapping.
+            const g = pullable({ column: [ { row: [ { tabs: ["a"], size: 0.5 }, { tabs: ["b"] } ] },
+                                           { row: [ { tabs: ["c"], size: 126 / 1196 }, { tabs: ["d"] } ] } ] });
+            const letGo = pull(g, "a", true, [-widthOf(g, "a") + 124, -widthOf(g, "a") + 120 - 70]);
+            tryVerify(() => widthOf(g, "a") === 0);
+            letGo();
+            tryVerify(() => !g.resizing);
+            compare(panelsOf(g), ["b", "c", "d"]);
+        }
+
+        function test_a_line_can_be_taken_again_while_it_springs_back() {
+            const g = pullable(three);
+            pull(g, "a", true, [-widthOf(g, "a") + 120 - 55])();
+            verify(g.settling);
+            const letGo = pull(g, "a", true, [100]);
+            verify(!g.settling);
+            verify(Math.abs(widthOf(g, "a") - 220) <= 24);
+            letGo();
+            verify(!g.settling);
         }
     }
 }

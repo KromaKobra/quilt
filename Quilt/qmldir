@@ -19,3 +19,4 @@ Dock 1.0 Dock.qml
 internal DockManager DockManager.qml
 internal DockStack DockStack.qml
 internal SplitHandles SplitHandles.qml
+internal SplitPull SplitPull.qml

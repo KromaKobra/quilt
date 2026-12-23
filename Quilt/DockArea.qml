@@ -80,6 +80,9 @@ Item {
 
     // True from split drag activation until release or cancellation.
     readonly property bool resizing: _resizeState !== null
+    // True while a panel that was pulled past its minimum (style.pullToClose)
+    // springs back after the release.
+    readonly property bool settling: pull.settling
 
     // Smallest size that fits every docked panel's minimum; bind your
     // window's minimumWidth/minimumHeight to these.
@@ -105,6 +108,16 @@ Item {
     // `onLayoutChanged: ...` on its DockArea to run code after every change.
     signal layoutChanged()
 
+    // Main area: a split line in any area was let go with panels pulled shut
+    // (style.pullToClose), and they are about to close. `event` has
+    //   panelIds   the panels, all that lie along the line
+    //   side       which side of them gets the space ("left", "right", "top" or "bottom")
+    //   accepted   set it to false to keep them open, or to close them yourself,
+    //              with closePanels(panelIds, side), now or later
+    // The layout has the sizes from before the drag by now, and panels that
+    // stay open go back to their own.
+    signal panelsPulledShut(event: var)
+
     // ---------------------------------------------------------------------
     //  API (forwards to the shared manager)
     //
@@ -116,7 +129,11 @@ Item {
     function panel(panelId) { return manager ? manager.panel(panelId) : null; }
     // Open a panel (if closed), make it the visible tab, raise its window.
     function openPanel(panelId) { if (manager) manager.openPanel(panelId); }
-    function closePanel(panelId) { if (manager) manager.closePanel(panelId); }
+    // `side` (optional) says which neighbour gets the space: the one to the
+    // "left", "right", "top" or "bottom" of its group.
+    function closePanel(panelId, side) { if (manager) manager.closePanel(panelId, side); }
+    // Several panels as one change.
+    function closePanels(panelIds, side) { if (manager) manager.closePanels(panelIds, side); }
     // Move a panel into a new pop-out window; returns that window's DockArea.
     function popOut(panelId) { return manager ? manager.popOut(panelId) : null; }
     // Maximize the panel's tab group within its window, or restore it.
@@ -138,7 +155,8 @@ Item {
     }
 
     // Closes and unregisters a panel. The panel object is not destroyed.
-    function removePanel(panelId) { if (manager) manager.removePanel(panelId); }
+    // `side` as in closePanel().
+    function removePanel(panelId, side) { if (manager) manager.removePanel(panelId, side); }
 
     // ---------------------------------------------------------------------
     //  Internals: the layout tree of this area and its rendering
@@ -153,6 +171,7 @@ Item {
     property var _stackItems: ({})              // stackId -> DockStack
     property var _placed: ({})                  // panelIds placed here last time
     property var _resizeState: null             // the split-line drag in progress (see beginResize)
+    readonly property SplitPull _pull: pull     // a panel being pulled shut by that drag
     property var _target: null                  // current drop target while dragging
     property bool _dragOver: false              // a panel drag is over this area
 
@@ -175,6 +194,7 @@ Item {
     readonly property var geometry: {
         const o = _options();
         o.maximized = maximizedStackId;
+        o.squeeze = pull.squeeze;
         return Tree.computeLayout(_tree(revision + _geometryRevision), width, height, o);
     }
 
@@ -351,6 +371,8 @@ Item {
         let key = handleAt(x, y);
         if (!key)
             return false;
+        // A panel that is still springing back is there at once.
+        pull.stop();
         // Ctrl-drag: first re-shape the tree so the segment under the pointer is a
         // handle of its own (if it is part of a longer one), then find it again.
         if (independent) {
@@ -381,6 +403,7 @@ Item {
             candidates: Tree.snapCandidates(geometry, keys, { gap: style.gap }),
             snapKey: ""
         };
+        pull.start(states, h.horizontal, independent);
         return true;
     }
 
@@ -393,10 +416,12 @@ Item {
         // The distance the whole line may move, then the pointer's distance clamped
         // to it.
         const range = Tree.lineRange(r.states);
-        let d = Math.min(range[1], Math.max(range[0], r.horizontal ? translation.x : translation.y));
+        const pointer = r.horizontal ? translation.x : translation.y;
+        let d = Math.min(range[1], Math.max(range[0], pointer));
         r.snapKey = "";
         // Snapping: if a candidate line is within snapDistance pixels, jump onto it.
-        if (snap) {
+        // Not while a panel is being pulled shut, which starts at its minimum.
+        if (snap && !pull.isPast(pointer, range)) {
             const raw = d;
             let best = style.snapDistance + 0.001;
             r.candidates.forEach(c => {
@@ -411,10 +436,51 @@ Item {
         // Apply the move to every handle of the line, then refresh `geometry`.
         Tree.applyLineResize(r.states, d);
         _geometryRevision += 1;
+        pull.follow(pointer, range, d);
     }
 
-    // The split-line drag ended: tell the manager, so autosave notices.
+    // The split-line drag ended: tell the manager, so autosave notices. If it
+    // pulled a panel shut, that closes once it is certain that the drag wasn't
+    // interrupted (cancelResize), and the drag counts as going on until then.
     function endResize() {
+        if (pull.shut) {
+            Qt.callLater(_closePulled);
+            return;
+        }
+        pull.settle();
+        _resizeState = null;
+        if (manager)
+            manager.layoutChanged();
+    }
+
+    // The drag was taken away instead of released. That closes nothing.
+    function cancelResize() {
+        if (_resizeState && pull.shut)
+            _closePulled(true);
+    }
+
+    // Closes the panels that were pulled shut, or puts them back.
+    function _closePulled(cancelled) {
+        const r = _resizeState;
+        if (!r || !pull.shut)
+            return;
+        const side = pull.side, stacks = pull.stackIds, open = Tree.panelIds(root);
+        const ids = pull.panelIds.filter(id => open.includes(id));
+        // Undoing the close should give the panels the size they had, not their minimum.
+        r.states.forEach(Tree.restoreResize);
+        _geometryRevision += 1;
+        // (Hidden or disabled, the area loses the pointer without being told why.)
+        if (ids.length && manager && cancelled !== true && visible && enabled) {
+            const event = { panelIds: ids.slice(), side: side, accepted: true };
+            manager.mainArea.panelsPulledShut(event);
+            if (event.accepted)
+                manager.closePanels(ids, side);
+        }
+        // If any are still here they spring back to that size.
+        if (stacks.some(id => !!Tree.findStack(root, id)))
+            pull.settle(r.states[0][pull.afterLine ? "b" : "a"]);
+        else
+            pull.stop();
         _resizeState = null;
         if (manager)
             manager.layoutChanged();
@@ -628,6 +694,14 @@ Item {
             if (area._stackItems[id] === item)
                 delete area._stackItems[id];
         }
+    }
+
+    // What a split line does to a panel when it is pulled past its minimum.
+    SplitPull {
+        id: pull
+        area: area
+        anchors.fill: parent
+        z: 1
     }
 
     // One item that handles every split line of this area (see SplitHandles.qml).

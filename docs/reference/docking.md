@@ -23,6 +23,7 @@ Read-only:
 | Property | Type | |
 |---|---|---|
 | `resizing` | `bool` | True during an active split drag. Release or cancellation clears it. |
+| `settling` | `bool` | True while panels spring back after they were pulled past their minimum and let go |
 | `isMain` | `bool` | This is the main area |
 | `activePanel` | `DockPanel` | Last panel the user interacted with |
 | `minimumWidth`, `minimumHeight` | `real` | Smallest size that fits the docked panels |
@@ -35,16 +36,23 @@ Methods (on any area; they act on the whole docking system):
 | Method | |
 |---|---|
 | `panel(id)` | The `DockPanel` with that id, or `null` |
-| `openPanel(id)` / `closePanel(id)` | Open (and raise) / close |
+| `openPanel(id)` | Open and raise |
+| `closePanel(id[, side])` | Close. The neighbour on `side` (`"left"`, `"right"`, `"top"` or `"bottom"`) gets the space, if there is one |
+| `closePanels(ids[, side])` | Close several as one change to the layout |
 | `popOut(id)` | Move into a new window. Returns its `DockArea`, or `null` if not allowed |
 | `toggleMaximized(id)` | Maximize the panel's tab group within its window, or restore it |
 | `saveLayout()` | Returns the layout object |
 | `restoreLayout(objOrJson)` | Returns `true` on success |
 | `resetLayout()` | Back to `defaultLayout` plus hints |
 | `addPanel(panel[, open])` | Register a runtime-created panel. Opens it unless `open` is false (default: `openOnStart`) |
-| `removePanel(id)` | Close and unregister. Doesn't destroy the panel |
+| `removePanel(id[, side])` | Close and unregister. Doesn't destroy the panel |
 
-Signal: `layoutChanged()`, emitted on the main area after any change in any window.
+Signals, emitted on the main area for every window:
+
+| Signal | |
+|---|---|
+| `layoutChanged()` | After any change |
+| `panelsPulledShut(event)` | A split line was let go with panels [pulled shut](../docking.md#closing-a-panel-by-its-edge). `event` has `panelIds`, `side` (who gets the space) and `accepted`. Set `accepted` to false to keep the panels or close them yourself |
 
 Multi-tab strips are a single keyboard stop. Use Left and Right to cycle or Home and End to select the first or last tab.
 
@@ -94,5 +102,6 @@ Set `style.gap`, `style.buttonsOnHover` and other properties on the main
 | `gap`, `margin`, `tabHeight` | Theme metrics `gap`, `dockMargin`, `tabHeight`. At `gap: 0` panels touch, and the theme's `panelDivider` line parts those of the same colour |
 | `radius` | −1 uses the theme radius |
 | `handleGrabSize`, `snapDistance`, `dropIndicatorSize` | 8, 10, 36 px |
+| `pullToClose` | False by default. True lets people close the panels along a split line by pulling it past their minimum. |
 | `animationDuration`, `easing` | Theme motion `durationLayout`, `easing` |
 | `buttonsOnHover` | Theme motion `hoverReveal` |

@@ -541,6 +541,22 @@ Item {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: strip.bottom }
         // `clip: true`: content can't draw outside the panel.
         clip: true
+        // Shapes still would once there is no room at all, where Qt draws without a
+        // graphics card. (Not `visible`, which the content would notice.)
+        opacity: width < 1 || height < 1 ? 0 : 1
+    }
+
+    // While the panel is pulled shut (SplitPull.qml) it keeps the size it has at
+    // its minimum, and is covered from the side of the line. No panel has to work
+    // at less than its minimum. It hangs over the edge of `host` that is moving.
+    readonly property SplitPull pull: area._pull
+    readonly property bool pulled: pull.stackIds.includes(stackId)
+    Binding {
+        when: stack.pulled
+        target: stack.currentPanel
+        property: stack.pull.horizontal ? (stack.pull.afterLine ? "anchors.leftMargin" : "anchors.rightMargin")
+                                        : (stack.pull.afterLine ? "anchors.topMargin" : "anchors.bottomMargin")
+        value: Math.min(0, (stack.pull.horizontal ? stack.width : stack.height) - stack.pull.minimum)
     }
 
     // Panel content is clipped to a rectangle. These two pieces, in the

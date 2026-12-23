@@ -3,6 +3,7 @@ import QtQuick
 import QtTest
 import Quilt.Controls
 import Quilt.Themes.Quilt
+import "../Quilt/Style/Icons.js" as Icons
 
 // A theme's own icons (Typography.icons): path data, or SVG markup with
 // strokes and fills, on the theme's grid (Typography.iconGrid). Quilt turns
@@ -59,6 +60,15 @@ Item {
     }
 
     Component { id: icon; Icon { theme: Theme.instance } }
+    // A theme with one glyph of its own, for the test that makes thousands.
+    Component {
+        id: passing
+        ThemeSpec {
+            id: spec
+            property string path
+            type { icons: ({ mine: spec.path }) }
+        }
+    }
     Component {
         id: windowComponent
         ApplicationWindow {
@@ -209,6 +219,29 @@ Item {
             const check = refused("check", 'fill="red": a glyph takes its icon\'s colour (currentColor or none)');
             compare(check._glyph.grid, 12);
             verify(check._glyph.stroke !== "");
+        }
+
+        // What is kept for a theme must not be freed while the theme is there, nor
+        // looked at once it has gone. (In a WeakMap Qt did both, and crashed.)
+        function test_themes_come_and_go_while_garbage_is_collected() {
+            const drawing = n => "M 0 0 H " + n % 500;
+            let kept = [], junk = [];
+            for (let n = 0; n < 30000; n++) {
+                const theme = passing.createObject(root, { path: drawing(n) });
+                Icons.glyph("mine", theme.type);
+                kept.push(theme);
+                for (let k = 0; k < 40; k++)
+                    junk.push({ k: k, list: [k, String(k) + n] });
+                if (n % 20 === 0)
+                    wait(0);
+                if (kept.length === 500) {
+                    const wrong = kept.filter((theme, k) => Icons.glyph("mine", theme.type).stroke !== drawing(k));
+                    compare(wrong.length, 0);
+                    kept.forEach(theme => theme.destroy());
+                    kept = [];
+                    junk = [];
+                }
+            }
         }
 
         // Icons keep what they made from the theme's icons until those, or

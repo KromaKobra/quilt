@@ -2,6 +2,7 @@
 #include "quilttheme.h"
 
 #include <QGuiApplication>
+#include <QJSEngine>
 
 QuiltPalette::QuiltPalette(QObject *parent) : QObject(parent) { }
 
@@ -95,6 +96,15 @@ void QuiltTypography::setIconGrid(int grid)
     m_iconGrid = grid;
     ++m_iconsRevision;
     emit changed();
+}
+
+QJSValue QuiltTypography::iconCache()
+{
+    if (m_iconCache.isUndefined()) {
+        if (QJSEngine *engine = qjsEngine(this))
+            m_iconCache = engine->newObject();
+    }
+    return m_iconCache;
 }
 
 void QuiltTypography::setIconCap(int cap)

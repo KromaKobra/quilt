@@ -360,9 +360,10 @@ function insertTab(root, stackId, panelId, index, activate) {
 }
 
 // Removes a panel. An emptied stack disappears and its space goes to the
-// neighbour before it (or after it, for a first child). If the panel was the
-// current tab, the tab next to it becomes current.
-function removePanel(root, panelId) {
+// neighbour before it (or after it, for a first child). With `side` ("left",
+// "right", "top" or "bottom") it goes to the neighbour there, if there is one.
+// If the panel was the current tab, the tab next to it becomes current.
+function removePanel(root, panelId, side) {
     var s = findStackOf(root, panelId);
     if (!s)
         return root;
@@ -380,7 +381,9 @@ function removePanel(root, panelId) {
         return null;
     var k = parent.children.indexOf(s);
     parent.children.splice(k, 1);
-    parent.children[k > 0 ? k - 1 : 0].size += s.size;
+    // With the stack gone, the neighbour after it is the child at k.
+    var after = side === (parent.type === "row" ? "right" : "bottom") && k < parent.children.length;
+    parent.children[after ? k : Math.max(0, k - 1)].size += s.size;
     return normalize(root);
 }
 
@@ -740,8 +743,12 @@ function minimumSize(root, opts) {
 
 // Lays the tree out in a width x height rectangle. This is the one function
 // that turns the tree into positions on screen.
-//   opts: { gap, margin, tabHeight, constraints, maximized: stackId }
+//   opts: { gap, margin, tabHeight, constraints, maximized: stackId,
+//           squeeze: [{ id, into, size }] }
 // `margin` keeps the panels that far in from the rectangle's edges.
+// `squeeze` draws each node `id` at `size` px along its split, whatever its
+// minimum, and gives the difference to its neighbour `into`. It is for the
+// moment panels are being pulled shut, and is no part of the tree.
 // Returns { rects: { nodeId: rect }, handles: { "splitId:i": handle },
 //           stackIds: [...] } where a handle is the gap between children i
 // and i + 1: { x, y, width, height, horizontal, splitId, index }.
@@ -786,6 +793,17 @@ function _layoutNode(node, x, y, w, h, opts, out, cache) {
     });
     // The space to share is the rectangle minus the gaps between children.
     var sizes = distribute(weights, mins, maxs, Math.max(0, (horizontal ? w : h) - gap * (n - 1)));
+    (opts.squeeze || []).forEach(function (one) {
+        var small = -1, large = -1;
+        node.children.forEach(function (c, k) {
+            if (c.id === one.id) small = k;
+            if (c.id === one.into) large = k;
+        });
+        if (small >= 0 && large >= 0) {
+            sizes[large] += sizes[small] - one.size;
+            sizes[small] = one.size;
+        }
+    });
     // Walk along the split, keeping the running total in `acc` as an unrounded
     // number and rounding each edge separately. Rounding positions (not sizes)
     // means edges land on whole pixels and rounding errors never accumulate.
@@ -854,6 +872,107 @@ function applyResize(state, delta) {
     var w = state.wa + state.wb;
     state.split.children[state.index].size = w * a / total;
     state.split.children[state.index + 1].size = w - w * a / total;
+}
+
+// Puts back the sizes from before a drag, exactly.
+function restoreResize(state) {
+    state.split.children[state.index].size = state.wa;
+    state.split.children[state.index + 1].size = state.wb;
+}
+
+// ---------------------------------------------------------------------------
+//  Pulling a split line past a panel's minimum
+//
+// With DockStyle.pullToClose, a line that has pushed a panel down to its
+// minimum can be pulled on. The panel gives way less and less, snaps shut, and
+// closes if it is let go there. Going back opens it again, and all of that can
+// be repeated before the release. Several panels along the line do it as one.
+//
+// `past` is always how far the pointer is beyond the minimum, in pixels: never
+// how far the panel has given way. The state is a plain object:
+//   shut, size, progress   what to show: `size` is the panel's, `progress`
+//                          runs from 0 to 1 on the way to snapping shut
+//   deepest                the furthest the pointer got while it was shut
+//   ahead, rest            it opened with the pointer still past the minimum.
+//                          It then resists from `rest`, the least the pointer
+//                          has been past it since
+
+var PULL_SHUT = 60;     // it snaps shut this far past the minimum...
+var PULL_AGAIN = 40;    // ...or this far from where it opened, if that is further
+var PULL_BACK = 64;     // it opens again this far back from the furthest point,
+var PULL_NEAR = 40;     // and always this close to the minimum
+var PULL_GIVE = 24;     // the most it gives way
+
+// How far something held back moves for a pointer that moved `distance`.
+function _resisted(distance) {
+    return PULL_GIVE * (1 - Math.exp(-0.65 * Math.max(0, distance) / PULL_GIVE));
+}
+
+function startPull() {
+    return { shut: false, size: 0, progress: 0, deepest: 0, ahead: false, rest: 0 };
+}
+
+// Brings a pull up to date with the pointer. `minimum` is the panel's.
+function followPull(state, past, minimum) {
+    if (past <= 0)
+        state.ahead = false;
+    if (state.shut && past <= Math.max(PULL_NEAR, state.deepest - PULL_BACK)) {
+        state.shut = false;
+        state.ahead = past > 0;
+        state.rest = past;
+    } else if (!state.shut && past >= (state.ahead ? Math.max(PULL_SHUT, state.rest + PULL_AGAIN) : PULL_SHUT)) {
+        state.shut = true;
+        state.deepest = past;
+    }
+    state.progress = 0;
+    if (state.shut) {
+        state.deepest = Math.max(state.deepest, past);
+        state.size = _resisted(state.deepest - past);
+        return;
+    }
+    if (state.ahead)
+        state.rest = Math.min(state.rest, past);
+    var from = state.ahead ? state.rest : 0;
+    var limit = state.ahead ? Math.max(PULL_SHUT, state.rest + PULL_AGAIN) : PULL_SHUT;
+    state.size = minimum - _resisted(past - from);
+    state.progress = Math.max(0, Math.min(1, (past - from) / (limit - from)));
+}
+
+// What each direction of a drag could close, as { a, b }: the side before the
+// line and the one after it. Each is null, or has an entry for every handle of
+// the line: { node, into, stacks }, the node to squeeze, the one that gets its
+// space, and the groups in it.
+//
+// What snaps shut closes, all of it, so a side is null unless
+//   - every group in it touches the line: none is hidden behind another;
+//   - every panel in it can close, the tabs that aren't in view too;
+//   - it is one block, as deep along the whole line: a line that has pushed
+//     one row to its minimum may leave plenty of room in the next;
+//   - its minimum is what stops the line, and not its neighbour's maximum.
+//   states: the drag's resize states   canClose(panelId) -> bool
+//   alone: close no more than one group (a Ctrl-drag, which is for one)
+function pullable(states, canClose, alone) {
+    function end(after) {
+        var depth = function (s) { return after ? s.b : s.a; };
+        var least = Math.max.apply(null, states.map(function (s) { return after ? s.minB : s.minA; }));
+        var out = [], groups = 0;
+        for (var i = 0; i < states.length; ++i) {
+            var s = states[i];
+            var node = s.split.children[s.index + (after ? 1 : 0)];
+            // A child that isn't a group is a split the other way: its children
+            // lie along the line, and one that is a split again has a group behind.
+            var along = isStack(node) ? [node] : node.children;
+            var pushed = s.a + s.b - (after ? s.maxA : s.maxB) <= least;
+            // (Edges are on whole pixels, so equal depths can differ a little.)
+            if (!pushed || Math.abs(depth(s) - depth(states[0])) > 2
+                    || !along.every(function (n) { return isStack(n) && n.panels.every(function (id) { return canClose(id); }); }))
+                return null;
+            groups += along.length;
+            out.push({ node: node, into: s.split.children[s.index + (after ? 0 : 1)], stacks: along });
+        }
+        return alone && groups > 1 ? null : out;
+    }
+    return { a: end(false), b: end(true) };
 }
 
 // ---------------------------------------------------------------------------

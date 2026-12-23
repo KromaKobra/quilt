@@ -96,11 +96,11 @@ QtObject {
     }
 
     // Closes and unregisters a panel. The panel object itself is not destroyed.
-    function removePanel(panelId) {
+    function removePanel(panelId, side) {
         const p = panel(panelId);
         if (!p)
             return;
-        closePanel(panelId);
+        closePanel(panelId, side);
         const next = Object.assign({}, panels);
         delete next[panelId];
         panels = next;
@@ -200,10 +200,14 @@ QtObject {
         raiseArea(area);
     }
 
-    function closePanel(panelId) {
-        const area = areaOf(panelId);
-        if (area)
-            area.mutate(root => Tree.removePanel(root, panelId));
+    function closePanel(panelId, side) { closePanels([panelId], side); }
+
+    // Several at once, which is one change to the layout of each area.
+    function closePanels(panelIds, side) {
+        new Set(panelIds.map(areaOf)).forEach(area => {
+            if (area)
+                area.mutate(root => panelIds.reduce((tree, id) => Tree.removePanel(tree, id, side), root));
+        });
     }
 
     // Moves a panel into its own window. Returns the window's DockArea.

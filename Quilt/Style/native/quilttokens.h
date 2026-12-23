@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QJSValue>
 #include <QObject>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -159,6 +160,9 @@ class QuiltTypography : public QObject
     // Internal: counts changes to `icons` and `iconGrid`, so Icon can keep
     // what it made from them until they change.
     Q_PROPERTY(int _iconsRevision READ iconsRevision NOTIFY changed)
+    // Internal: an object for Icons.js to keep that in. It is the same one
+    // for as long as this Typography exists.
+    Q_PROPERTY(QJSValue _iconCache READ iconCache CONSTANT)
 
 public:
     explicit QuiltTypography(QObject *parent = nullptr);
@@ -185,6 +189,7 @@ public:
     int iconGrid() const { return m_iconGrid; }
     void setIconGrid(int grid);
     int iconsRevision() const { return m_iconsRevision; }
+    QJSValue iconCache();
 
 signals:
     void changed();
@@ -203,6 +208,7 @@ private:
     int m_iconCap = Qt::RoundCap;
     QVariantMap m_icons;
     int m_iconsRevision = 0;
+    QJSValue m_iconCache;
     int m_iconGrid = 12;
 };
 

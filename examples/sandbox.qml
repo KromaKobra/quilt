@@ -313,6 +313,7 @@ ApplicationWindow {
         // canvas role, overridden for this area only).
         style.gap: window.seamless ? 1 : Theme.metrics.gap
         style.radius: window.seamless ? 0 : -1
+        style.pullToClose: true
         ThemeScope.overrides: window.seamless ? ({ canvas: Theme.palette.border }) : ({})
 
         // Explicit starting layout. Panels it leaves out ("Palette", "Help")

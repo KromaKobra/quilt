@@ -108,20 +108,23 @@ function quiltGlyph(name) {
 
 // What each theme's Typography (`type`) draws: its icons and grid, its
 // glyphs by name as Icons ask for them, and the list of names. Kept until
-// its icons or grid change (its revision counts both), and only while the
-// type exists (a WeakMap). Icons re-ask on every theme change, so this is
-// what keeps a mode switch cheap.
-const themes = new WeakMap();   // type -> { revision, icons, grid, glyphs, names }
+// its icons or grid change (its revision counts both). Icons re-ask on every
+// theme change, so this is what keeps a mode switch cheap.
+//
+// It is kept in the type itself, as { revision, icons, grid, glyphs, names },
+// and goes when the type does. Not in a WeakMap: in Qt 6.12 the garbage
+// collector can free what one still holds, and the next lookup crashes.
 
 function themeOf(type) {
     // Reading the revision also makes the binding that called follow the
     // type's icons.
     const revision = type._iconsRevision;
-    let theme = themes.get(type);
+    const cache = type._iconCache;
+    let theme = cache.theme;
     if (!theme || theme.revision !== revision) {
         theme = { revision: revision, icons: type.icons, grid: type.iconGrid > 0 ? type.iconGrid : 12,
                   glyphs: {}, names: null };
-        themes.set(type, theme);
+        cache.theme = theme;
     }
     return theme;
 }
