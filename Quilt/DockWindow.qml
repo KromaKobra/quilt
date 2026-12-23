@@ -19,6 +19,9 @@ ApplicationWindow {
 
     // `required`: the manager passes itself in when creating the window.
     required property var manager
+    // Names this window in a saved layout, for as long as it is open and after a
+    // restore. The manager gives each its own.
+    property string windowId: ""
     // The DockArea inside this window (declared below with id `area`).
     readonly property DockArea dockArea: area
 
@@ -54,16 +57,35 @@ ApplicationWindow {
 
     // The window's docking area. Giving it the shared `manager` is what makes
     // it a secondary area of the same docking system (see DockArea's onCompleted).
+    // It has the main area's theme by itself, so that the panels keep theirs in a
+    // window that sets another one for its own title bar and background.
     DockArea {
         id: area
         anchors.fill: parent
         manager: window.manager
         style: window.manager.style
+        ThemeScope.spec: window._mainTheme ? window._mainTheme.spec : null
+        ThemeScope.dark: window._mainTheme ? window._mainTheme.dark : Theme.dark
+        ThemeScope.overrides: window._mainTheme ? window._mainTheme.overrides : ({})
     }
+
+    // The place and size the window has when it isn't maximized, for saving it.
+    // They change just before the window says it is maximized, so this waits.
+    property rect normalGeometry
+    Timer {
+        id: settled
+        interval: 100
+        onTriggered: if (window.visibility === Window.Windowed)
+                         window.normalGeometry = Qt.rect(window.x, window.y, window.width, window.height)
+    }
+    onXChanged: settled.restart()
+    onYChanged: settled.restart()
+    onWidthChanged: settled.restart()
+    onHeightChanged: settled.restart()
 
     // A theme's overlay painter, if it has one (see Quilt/Style/WindowOverlay.qml).
     WindowOverlay { }
 
     // The user closed this window: the manager decides what happens to its panels.
-    onClosing: window.manager.windowClosing(window)
+    onClosing: close => window.manager.windowClosing(window, close)
 }

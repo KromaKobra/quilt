@@ -39,10 +39,11 @@ Methods (on any area; they act on the whole docking system):
 | `openPanel(id)` | Open and raise |
 | `closePanel(id[, side])` | Close. The neighbour on `side` (`"left"`, `"right"`, `"top"` or `"bottom"`) gets the space, if there is one |
 | `closePanels(ids[, side])` | Close several as one change to the layout |
-| `popOut(id)` | Move into a new window. Returns its `DockArea`, or `null` if not allowed |
+| `popOut(id[, geometry])` | Move into a new window. Returns its `DockArea`, or `null` if not allowed. `geometry` has any of `x`, `y`, `width`, `height`, `maximized` and `id`, a `windowId` for the window to have if no other has it |
+| `raiseWindow()` | Bring the window this area is in to the front, also when it is minimized |
 | `toggleMaximized(id)` | Maximize the panel's tab group within its window, or restore it |
 | `saveLayout()` | Returns the layout object |
-| `restoreLayout(objOrJson)` | Returns `true` on success |
+| `restoreLayout(objOrJson[, options])` | Returns `true` on success. Pop-out windows in it that are open stay open. With `options.keepGeometry` they also stay where they are |
 | `resetLayout()` | Back to `defaultLayout` plus hints |
 | `addPanel(panel[, open])` | Register a runtime-created panel. Opens it unless `open` is false (default: `openOnStart`) |
 | `removePanel(id[, side])` | Close and unregister. Doesn't destroy the panel |
@@ -53,6 +54,7 @@ Signals, emitted on the main area for every window:
 |---|---|
 | `layoutChanged()` | After any change |
 | `panelsPulledShut(event)` | A split line was let go with panels [pulled shut](../docking.md#closing-a-panel-by-its-edge). `event` has `panelIds`, `side` (who gets the space) and `accepted`. Set `accepted` to false to keep the panels or close them yourself |
+| `popOutClosing(event)` | The user is closing a [pop-out window](../docking.md#pop-out-windows). `event` has `window`, `panelIds` and `accepted`. Set `accepted` to false to keep it open, or to close or move its panels yourself |
 
 Multi-tab strips are a single keyboard stop. Use Left and Right to cycle or Home and End to select the first or last tab.
 
@@ -82,7 +84,8 @@ Methods: `open()`, `close()`, `popOut()`, `raise()`.
 | Property | |
 |---|---|
 | `manager` | required. Passed in by Quilt |
-| `dockArea` | read-only. The window's `DockArea` |
+| `dockArea` | read-only. The window's `DockArea`. It has the main area's theme, whatever the window's own is |
+| `windowId` | Names the window in a saved layout. Given by Quilt |
 | `mainWindow` | read-only. The main window (its palette and font are copied) |
 
 ## Dock (enums)

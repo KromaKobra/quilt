@@ -46,7 +46,8 @@ Item {
     // A "solo" stack shows a non-tabbable panel: a plain title bar, no tabs.
     readonly property bool solo: !!currentPanel && !currentPanel.tabbable && panelIds.length === 1
     // This stack's rectangle in the area (undefined while maximized elsewhere).
-    readonly property var rect: area.geometry.rects[stackId]
+    // One that is no longer in the layout stays as it was until its panels have moved.
+    readonly property var rect: area.geometry.rects[stackId] ?? area._held[stackId]
     // `property alias` exposes the inner `host` item under the name contentHost,
     // so DockArea can parent panels into it.
     property alias contentHost: host

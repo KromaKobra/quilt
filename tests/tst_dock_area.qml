@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import Quilt
+import Quilt.Style
 import Quilt.Themes.Quilt
 import "../Quilt/LayoutTree.js" as Tree
 
@@ -52,6 +53,14 @@ Item {
     Component {
         id: lateComponent
         DockPanel { title: "Late" }
+    }
+
+    Component { id: spyComponent; SignalSpy { } }
+
+    // A pop-out window with a theme of its own.
+    Component {
+        id: themedWindow
+        DockWindow { ThemeScope.overrides: ({ surface: "#654321" }) }
     }
 
     // Four plain panels for split-line tests, plus a non-tabbable one.
@@ -531,7 +540,219 @@ Item {
             verify(!area.panel("timeline").isOpen);
         }
 
+        function test_pop_out_takes_a_geometry() {
+            const win = area.popOut("viewport", { x: 40, y: 60, width: 640, height: 420 }).Window.window;
+            compare(win, area.manager.windows[0]);
+            compare([win.x, win.y, win.width, win.height], [40, 60, 640, 420]);
+            // A size alone leaves the place to where the panel was.
+            const other = area.popOut("uv", { width: 500 }).Window.window;
+            compare(other.width, 500);
+            verify(other.height >= 240);
+        }
+
+        // Counts how often a panel's `visible` changes.
+        function blinks(panelId) {
+            return createTemporaryObject(spyComponent, root, { target: area.panel(panelId), signalName: "visibleChanged" });
+        }
+
+        function test_a_panel_is_never_hidden_between_windows() {
+            const spy = blinks("viewport"), other = blinks("timeline");
+            const content = area.panel("viewport").children[0];
+            const changes = createTemporaryObject(spyComponent, root, { target: area, signalName: "layoutChanged" });
+            const popArea = area.popOut("viewport");
+            compare(changes.count, 1);
+            area.manager.movePanel("timeline", popArea, { kind: "edge", side: "right", fraction: 0.5 });
+            compare(changes.count, 2);
+            area.manager.movePanel("viewport", area, { kind: "edge", side: "right", fraction: 0.5 });
+            // Two that change places between windows, as one change.
+            const main = Tree.parse(Tree.serialize(area.root), () => true);
+            const apart = Tree.makeStack(["viewport"], "viewport", 1);
+            const at = Tree.findStackOf(main, "viewport");
+            at.panels = ["timeline"];
+            at.current = "timeline";
+            changes.clear();
+            area.batch(() => {
+                area.mutate(() => main);
+                popArea.mutate(() => apart);
+            });
+            compare(changes.count, 1);
+            compare(area.panel("viewport").dockArea, popArea);
+            compare(area.panel("timeline").dockArea, area);
+            // And back by closing the window.
+            popArea.Window.window.close();
+            compare(area.panel("viewport").dockArea, area);
+            verify(content.visible);
+            compare(spy.count, 0);
+            compare(other.count, 0);
+        }
+
+        function test_an_emptied_batch_closes_its_window() {
+            const popArea = area.popOut("timeline");
+            area.batch(() => {
+                popArea.mutate(() => null);
+                area.mutate(root => Tree.placeByHint(root, "timeline", { side: "bottom", fraction: 0.25, group: [], activate: true }));
+            });
+            verify(area.panel("timeline").visible);
+            tryVerify(() => area.manager.windows.length === 0);
+        }
+
+        function test_closing_a_pop_out_can_be_refused() {
+            const seen = [];
+            const refuse = event => { seen.push(event.panelIds.slice()); event.accepted = false; };
+            area.popOutClosing.connect(refuse);
+            const win = area.popOut("timeline").Window.window;
+            area.manager.movePanel("uv", win.dockArea, { kind: "edge", side: "right", fraction: 0.5 });
+            win.close();
+            compare(seen, [["timeline", "uv"]]);
+            wait(20);
+            verify(win.visible);
+            compare(area.manager.windows, [win]);
+            compare(area.panel("uv").dockArea, win.dockArea);
+            // The app closes them itself, now or later, and the window goes with the last.
+            area.closePanels(["timeline", "uv"]);
+            tryVerify(() => area.manager.windows.length === 0);
+            verify(!area.panel("uv").isOpen);
+        }
+
+        function test_raising_a_minimized_window_data() {
+            return [{ tag: "normal", visibility: Window.Windowed }, { tag: "maximized", visibility: Window.Maximized }];
+        }
+
+        function test_raising_a_minimized_window(data) {
+            const popArea = area.popOut("viewport"), win = popArea.Window.window;
+            win.visibility = data.visibility;
+            tryCompare(win, "visibility", data.visibility);
+            win.showMinimized();
+            tryCompare(win, "visibility", Window.Minimized);
+            popArea.raiseWindow();
+            tryCompare(win, "visibility", data.visibility);
+            tryCompare(win, "active", true);
+            // Any window, the main one included.
+            area.raiseWindow();
+            tryCompare(root.Window.window, "active", true);
+        }
+
+        function test_panels_keep_the_main_theme() {
+            area.ThemeScope.overrides = { surface: "#123456" };
+            area.windowComponent = themedWindow;
+            const win = area.popOut("viewport").Window.window;
+            compare(String(win.theme.palette.surface), "#654321");
+            compare(String(area.panel("viewport").theme.palette.surface), "#123456");
+            win.close();
+        }
+
         // ---- persistence -----------------------------------------------------
+
+        function test_a_restore_keeps_open_windows() {
+            const spy = blinks("uv");
+            const win = area.popOut("uv", { x: 40, y: 60, width: 500, height: 400 }).Window.window;
+            const saved = area.saveLayout();
+            verify(saved.windows[0].id);
+            compare(saved.windows[0].id, win.windowId);
+            win.x = 90;
+            win.width = 620;
+            area.closePanel("timeline");
+            spy.clear();
+
+            verify(area.restoreLayout(saved, { keepGeometry: true }));
+            compare(area.manager.windows, [win]);
+            compare([win.x, win.width], [90, 620]);
+            verify(area.panel("timeline").isOpen);
+
+            verify(area.restoreLayout(saved));
+            compare(area.manager.windows, [win]);
+            compare([win.x, win.y, win.width, win.height], [40, 60, 500, 400]);
+            compare(spy.count, 0);
+            compare(area.panel("uv").dockArea, win.dockArea);
+        }
+
+        function test_a_restore_makes_and_closes_what_differs() {
+            area.popOut("uv");
+            const both = area.saveLayout();
+            const first = area.manager.windows[0];
+            const second = area.popOut("timeline").Window.window;
+            verify(second.windowId !== first.windowId);
+            // Back to one window, and the panel of the other goes straight to the main one.
+            const spy = blinks("timeline");
+            verify(area.restoreLayout(both));
+            compare(area.manager.windows, [first]);
+            compare(area.panel("timeline").dockArea, area);
+            compare(spy.count, 0);
+            wait(20);
+            verify(!second || !second.visible);
+            // An id nobody has any more gets a new window with that id.
+            area.manager.movePanel("uv", area, { kind: "edge", side: "right", fraction: 0.5 });
+            tryVerify(() => area.manager.windows.length === 0);
+            verify(area.restoreLayout(both));
+            compare(area.manager.windows[0].windowId, both.windows[0].id);
+            // And no window made later gets one that is in use.
+            const third = area.popOut("timeline").Window.window;
+            verify(third.windowId !== both.windows[0].id);
+        }
+
+        // Two layouts that have the same windows save the same, however they came about.
+        function test_a_restore_puts_windows_in_the_order_of_the_layout() {
+            const first = area.popOut("uv").Window.window;
+            const second = area.popOut("timeline").Window.window;
+            const saved = area.saveLayout();
+            saved.windows.reverse();
+            verify(area.restoreLayout(saved));
+            compare(area.manager.windows, [second, first]);
+            compare(area.saveLayout().windows.map(w => w.id), saved.windows.map(w => w.id));
+        }
+
+        // An app that puts one window back without the rest of a layout.
+        function test_a_window_can_be_opened_with_its_old_id() {
+            const id = area.popOut("uv").Window.window.windowId;
+            area.manager.movePanel("uv", area, { kind: "edge", side: "right", fraction: 0.5 });
+            tryVerify(() => area.manager.windows.length === 0);
+            const again = area.popOut("uv", { id: id, width: 500, height: 400 }).Window.window;
+            compare(again.windowId, id);
+            // One that is in use is not given out twice.
+            verify(area.popOut("timeline", { id: id }).Window.window.windowId !== id);
+        }
+
+        function test_a_layout_without_window_ids_opens() {
+            area.popOut("uv");
+            const saved = area.saveLayout();
+            saved.windows.forEach(w => { delete w.id; delete w.maximized; });
+            area.popOut("timeline");
+            verify(area.restoreLayout(saved));
+            compare(area.manager.windows.length, 1);
+            verify(area.panel("uv").isPoppedOut);
+            verify(!area.panel("timeline").isPoppedOut);
+            // Two with one id are two windows all the same.
+            saved.windows[0].id = "twin";
+            saved.windows.push({ id: "twin", x: 0, y: 0, width: 400, height: 300, layout: { tabs: ["timeline"] } });
+            saved.main = { tabs: ["viewport"] };
+            verify(area.restoreLayout(saved));
+            compare(area.manager.windows.length, 2);
+            verify(area.manager.windows[0].windowId !== area.manager.windows[1].windowId);
+        }
+
+        function test_maximized_is_saved() {
+            const win = area.popOut("uv", { x: 40, y: 60, width: 500, height: 400 }).Window.window;
+            compare(area.saveLayout().windows[0].maximized, false);
+            win.showMaximized();
+            tryCompare(win, "visibility", Window.Maximized);
+            const saved = area.saveLayout();
+            verify(saved.windows[0].maximized);
+            // With the size it goes back to.
+            compare([saved.windows[0].width, saved.windows[0].height], [500, 400]);
+            win.showNormal();
+            tryCompare(win, "visibility", Window.Windowed);
+            verify(area.restoreLayout(saved));
+            tryCompare(win, "visibility", Window.Maximized);
+            area.resetLayout();
+            verify(area.restoreLayout(saved));
+            tryCompare(area.manager.windows[0], "visibility", Window.Maximized);
+            compare(JSON.stringify(area.saveLayout()), JSON.stringify(saved));
+            // A size it is given later is the one that counts.
+            area.manager.windows[0].close();
+            const other = area.popOut("uv", { width: 500, height: 400 }).Window.window;
+            other.width = 620;
+            tryCompare(other.normalGeometry, "width", 620);
+        }
 
         function test_save_restore_round_trip() {
             area.popOut("uv");

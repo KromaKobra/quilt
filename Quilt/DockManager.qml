@@ -48,8 +48,8 @@ QtObject {
     // Emitted after any change to any area's layout.
     signal layoutChanged()
 
-    // Wayland doesn't let applications place windows or activate them; elsewhere
-    // Quilt restores pop-out positions and brings windows to the front.
+    // Wayland doesn't let applications place windows; elsewhere Quilt restores
+    // pop-out positions.
     readonly property bool _canPlaceWindows: !Qt.platform.pluginName.startsWith("wayland")
 
     // Drag decisions are logged here; enable with
@@ -62,6 +62,9 @@ QtObject {
     }
     property var _drop: null            // { area, target } or { cancel: true }
     property var _track: null           // last drag position over one of our windows
+    property int _batches: 0            // how many batch() calls are running, one inside the other
+    property var _batched: []           // the areas they have changed so far
+    property int _lastWindow: 0         // the highest number given out in a windowId
     property bool _quitting: false      // true while shutting down: ignore window-close events and stop saving
     property Component _windowComponent: null   // the default pop-out window type, loaded on first use
 
@@ -174,6 +177,40 @@ QtObject {
     }
 
     // ---------------------------------------------------------------------
+    //  Changes that involve several areas
+
+    // Runs `changes`, a function that calls mutate() on any number of areas, as
+    // one change. An area takes in its new panels at once but only lets go of the
+    // ones it lost at the end. So a panel that is in one window before and in
+    // another after goes straight there: it is never hidden or without a parent.
+    // layoutChanged comes once.
+    function batch(changes) {
+        _batches += 1;
+        try {
+            changes();
+        } finally {
+            _batches -= 1;
+            if (!_batches) {
+                const areas = _batched;
+                _batched = [];
+                areas.forEach(a => a._letGo());
+                if (areas.length)
+                    layoutChanged();
+            }
+        }
+    }
+
+    // An area's layout changed (DockArea.mutate calls this).
+    function changed(area) {
+        if (!_batches) {
+            area._letGo();
+            layoutChanged();
+        } else if (_batched.indexOf(area) < 0) {
+            _batched = _batched.concat([area]);
+        }
+    }
+
+    // ---------------------------------------------------------------------
     //  Panel operations (what DockArea's and DockPanel's methods call)
 
     // Opens a panel: if already open, makes it the current tab; if closed,
@@ -204,21 +241,24 @@ QtObject {
 
     // Several at once, which is one change to the layout of each area.
     function closePanels(panelIds, side) {
-        new Set(panelIds.map(areaOf)).forEach(area => {
+        batch(() => new Set(panelIds.map(areaOf)).forEach(area => {
             if (area)
                 area.mutate(root => panelIds.reduce((tree, id) => Tree.removePanel(tree, id, side), root));
-        });
+        }));
     }
 
     // Moves a panel into its own window. Returns the window's DockArea.
-    function popOut(panelId) {
-        return popOutPanels([panelId], panelId);
+    // `geometry` as in popOutPanels().
+    function popOut(panelId, geometry) {
+        return popOutPanels([panelId], panelId, geometry);
     }
 
     // Moves panels of one tab group into a window of their own, still one
     // group, with `current` showing. Returns the window's DockArea, or null
-    // (and moves nothing) if one of them can't float.
-    function popOutPanels(ids, current) {
+    // (and moves nothing) if one of them can't float. `geometry` (optional) has
+    // any of x, y, width, height and maximized; the rest is as the panels were.
+    // It may also have an id, a windowId that no other open window has.
+    function popOutPanels(ids, current, geometry) {
         if (!ids.every(id => canFloat(panel(id))))
             return null;
         const src = areaOf(current);
@@ -228,13 +268,15 @@ QtObject {
             return src;
         }
         // Open the new window where the panels were, about the same size.
-        const win = createWindow(src ? src.panelGeometry(current) : null);
+        const win = createWindow(Object.assign({}, src ? src.panelGeometry(current) : null, geometry), geometry && geometry.id);
         if (!win)
             return null;
-        if (src)
-            src.mutate(root => _without(root, ids));
-        // The new window's area starts with a tree of one stack: these panels.
-        win.dockArea.mutate(() => Tree.makeStack(ids, current, 1));
+        batch(() => {
+            if (src)
+                src.mutate(root => _without(root, ids));
+            // The new window's area starts with a tree of one stack: these panels.
+            win.dockArea.mutate(() => Tree.makeStack(ids, current, 1));
+        });
         activePanel = panel(current);
         return win.dockArea;
     }
@@ -251,10 +293,12 @@ QtObject {
         if (areas.indexOf(area) < 0 || !ids.every(id => canEnter(id, area)))
             return;
         const src = areaOf(current);
-        // Moving between areas: take them out of the old area first.
-        if (src && src !== area)
-            src.mutate(root => _without(root, ids));
-        area.mutate(root => Tree.applyDrop(root, ids, target, canShare, current));
+        batch(() => {
+            // Moving between areas: take them out of the old area first.
+            if (src && src !== area)
+                src.mutate(root => _without(root, ids));
+            area.mutate(root => Tree.applyDrop(root, ids, target, canShare, current));
+        });
         activePanel = panel(current);
         raiseArea(area);
     }
@@ -282,20 +326,17 @@ QtObject {
 
     // Brings a pop-out window to the front (the main window is left alone).
     function raiseArea(area) {
-        const w = area ? area.Window.window : null;
-        if (!w || area.isMain)
-            return;
-        w.raise();
-        if (_canPlaceWindows)
-            w.requestActivate();
+        if (area && !area.isMain)
+            area.raiseWindow();
     }
 
     // ---------------------------------------------------------------------
     //  Windows: pop-outs are created here and destroyed here
 
     // Creates and shows a pop-out window. `geometry` (optional) suggests a size
-    // and, where the platform allows, a position. Returns the window, or null.
-    function createWindow(geometry) {
+    // and, where the platform allows, a position. `id` (optional) is the
+    // windowId it had in a saved layout. Returns the window, or null.
+    function createWindow(geometry, id) {
         let component = mainArea.windowComponent;
         if (!component) {
             if (!_windowComponent)
@@ -311,6 +352,7 @@ QtObject {
         const g = geometry || {};
         const props = {
             manager: manager,
+            windowId: _windowId(id),
             width: Math.round(Math.max(g.width || 0, 320)),
             height: Math.round(Math.max(g.height || 0, 240))
         };
@@ -326,28 +368,51 @@ QtObject {
                 win.destroy();
             return null;
         }
+        win.normalGeometry = Qt.rect(win.x, win.y, win.width, win.height);
         windows = windows.concat([win]);
-        win.show();
+        if (g.maximized)
+            win.showMaximized();
+        else
+            win.show();
         if (_canPlaceWindows)
             win.requestActivate();
         return win;
     }
 
-    // The user closed a pop-out window (DockWindow calls this from onClosing).
-    // Its panels go back to the main window, or close, by windowClosePolicy;
-    // a panel that can't be closed always goes back.
-    function windowClosing(win) {
+    // The id for a new window: `wanted`, or one that no window has had if that
+    // isn't given or is in use.
+    function _windowId(wanted) {
+        const number = /^window-(\d+)$/.exec(wanted || "");
+        if (number)
+            _lastWindow = Math.max(_lastWindow, Number(number[1]));
+        return wanted && !windows.some(w => w.windowId === wanted) ? wanted : "window-" + (++_lastWindow);
+    }
+
+    // The user is closing a pop-out window (DockWindow calls this from
+    // onClosing, with its close event). The app may refuse, with popOutClosing.
+    // Otherwise its panels go back to the main window, or close, by
+    // windowClosePolicy; a panel that can't be closed always goes back.
+    function windowClosing(win, close) {
         if (_quitting || windows.indexOf(win) < 0)
             return;
-        windows = windows.filter(w => w !== win);
         const ids = Tree.panelIds(win.dockArea.root);
-        win.dockArea.mutate(() => null);   // empty the window's layout (its panels are parked)
-        for (const id of ids) {
-            const p = panel(id);
-            if (!p || (mainArea.windowClosePolicy === Dock.ClosePanels && p.closable))
-                continue;
-            mainArea.mutate(root => Tree.placeByHint(root, id, hintFor(p, true)));
+        const event = { window: win, panelIds: ids.slice(), accepted: true };
+        mainArea.popOutClosing(event);
+        if (!event.accepted) {
+            if (close)
+                close.accepted = false;
+            return;
         }
+        windows = windows.filter(w => w !== win);
+        batch(() => {
+            win.dockArea.mutate(() => null);
+            for (const id of ids) {
+                const p = panel(id);
+                if (!p || (mainArea.windowClosePolicy === Dock.ClosePanels && p.closable))
+                    continue;
+                mainArea.mutate(root => Tree.placeByHint(root, id, hintFor(p, true)));
+            }
+        });
         // Destroy the window only after this event is finished: destroying an object
         // while one of its own signal handlers is running is unsafe.
         Qt.callLater(() => win.destroy());
@@ -367,16 +432,39 @@ QtObject {
         empty.forEach(w => { w.visible = false; w.destroy(); });
     }
 
-    // Closes every pop-out (before a restore or reset). Their panels are
-    // parked first, so they can be placed again.
-    function _closeAllWindows() {
-        const list = windows;
-        windows = [];
+    // Closes these pop-outs, as part of a batch that has places for the panels
+    // in them that stay open.
+    function _closeWindows(list) {
+        windows = windows.filter(w => list.indexOf(w) < 0);
         list.forEach(w => {
             w.dockArea.mutate(() => null);
-            w.visible = false;
-            w.destroy();
+            // The panels only leave at the end of the batch, so the window goes after it.
+            Qt.callLater(() => { w.visible = false; w.destroy(); });
         });
+    }
+
+    // Where a window is and how big: x, y, width, height, and whether it is
+    // maximized. The size is then the one it has when it isn't.
+    function _geometryOf(win) {
+        const g = win.visibility === Window.Windowed ? win : win.normalGeometry;
+        return { x: g.x, y: g.y, width: g.width, height: g.height, maximized: win.visibility === Window.Maximized };
+    }
+
+    // Puts an open window where a saved layout has it.
+    function _applyGeometry(win, g) {
+        if (g.maximized) {
+            win.normalGeometry = Qt.rect(g.x || 0, g.y || 0, g.width || 320, g.height || 240);
+            win.showMaximized();
+            return;
+        }
+        if (win.visibility !== Window.Windowed)
+            win.showNormal();
+        win.width = Math.round(Math.max(g.width || 0, 320));
+        win.height = Math.round(Math.max(g.height || 0, 240));
+        if (_canPlaceWindows && g.x !== undefined) {
+            win.x = Math.round(g.x);
+            win.y = Math.round(g.y);
+        }
     }
 
     // The main window closed or the main area is going away: save, then close
@@ -472,7 +560,8 @@ QtObject {
     //  Persistence: saving and restoring the arrangement of every window
 
     // The whole arrangement as a plain object (see docs/docking.md):
-    // { version, main: <tree>, windows: [{ x, y, width, height, layout }],
+    // { version, main: <tree>,
+    //   windows: [{ id, x, y, width, height, maximized, layout }],
     //   closed: [ids of panels that are registered but not open] }.
     // `w => ({...})` returns an object literal; the parentheses stop the braces
     // being read as a function body.
@@ -482,10 +571,8 @@ QtObject {
         return {
             version: 1,
             main: Tree.serialize(mainArea.root),
-            windows: windows.map(w => ({
-                x: w.x, y: w.y, width: w.width, height: w.height,
-                layout: Tree.serialize(w.dockArea.root)
-            })),
+            windows: windows.map(w => Object.assign({ id: w.windowId }, _geometryOf(w),
+                                                    { layout: Tree.serialize(w.dockArea.root) })),
             closed: panelOrder.filter(id => !open[id])
         };
     }
@@ -494,7 +581,11 @@ QtObject {
     // and changes nothing, if the input can't be read. Forgiving by design:
     // unknown panels are dropped, panels new since the save are placed by their
     // hints, and a non-floatable panel is never put in a pop-out.
-    function restoreLayout(state) {
+    //
+    // A pop-out that is open and has the id of one in the state is that one: it
+    // stays open and changes only what is in it, and its size and place. With
+    // `options.keepGeometry` it keeps those too.
+    function restoreLayout(state, options) {
         let s = state;
         if (typeof s === "string") {
             // `try { ... } catch (e) { ... }`: JSON.parse throws an error on bad text;
@@ -510,7 +601,6 @@ QtObject {
             console.warn("Quilt: restoreLayout: unsupported layout");
             return false;
         }
-        _closeAllWindows();
         // Each panel may be placed only once: `claim(id)` says yes the first time
         // it sees a registered panel's id, and no after that (or for unknown ids).
         const claimed = {};
@@ -521,14 +611,19 @@ QtObject {
             return true;
         };
         let main = Tree.separateSolo(Tree.parse(s.main, claim), canShare);
+        // The windows the state has, as { win, root }: one that is open, or a new one.
+        const next = [];
         // `(s.windows || [])`: an absent list counts as empty.
         (s.windows || []).forEach(w => {
             const root = Tree.separateSolo(Tree.parse(w.layout, id => !!panels[id] && panels[id].floatable && claim(id)), canShare);
             if (!root)
                 return;
-            const win = mainArea.allowPopOut ? createWindow(w) : null;
+            const open = windows.find(one => !!w.id && one.windowId === w.id && !next.some(n => n.win === one));
+            const win = !mainArea.allowPopOut ? null : open || createWindow(w, w.id);
+            if (open && win && !(options && options.keepGeometry))
+                _applyGeometry(open, w);
             if (win)
-                win.dockArea.mutate(() => root);
+                next.push({ win: win, root: root });
             else
                 // No window could be created: un-claim its panels so they go to main below.
                 Tree.panelIds(root).forEach(id => { delete claimed[id]; });
@@ -540,14 +635,19 @@ QtObject {
             if (!claimed[id] && !closed[id] && panels[id].openOnStart)
                 main = Tree.placeByHint(main, id, hintFor(panels[id], false));
         });
-        mainArea.mutate(() => main);
+        batch(() => {
+            mainArea.mutate(() => main);
+            next.forEach(n => n.win.dockArea.mutate(() => n.root));
+            _closeWindows(windows.filter(w => !next.some(n => n.win === w)));
+            // In the order of the state, so that saving gives the same state again.
+            windows = next.map(n => n.win);
+        });
         return true;
     }
 
     // Rebuilds the starting layout: DockArea.defaultLayout, then the panels'
     // area hints (centre panels first, so edge panels wrap around them).
     function resetLayout() {
-        _closeAllWindows();
         const claimed = {};
         const claim = id => {
             if (!panels[id] || claimed[id])
@@ -564,7 +664,10 @@ QtObject {
             if (!claimed[id] && panels[id].openOnStart)
                 root = Tree.placeByHint(root, id, hintFor(panels[id], false));
         });
-        mainArea.mutate(() => root);
+        batch(() => {
+            mainArea.mutate(() => root);
+            _closeWindows(windows);
+        });
     }
 
     // Autosave, enabled by DockArea.autoSaveKey. The Settings object is only

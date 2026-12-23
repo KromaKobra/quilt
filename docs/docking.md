@@ -101,6 +101,22 @@ DockArea {
 - The new window is a full dock host, so other panels can be docked into it.
 - When its last panel leaves, the window closes itself.
 - When the user closes it, its panels go back to the main window. Set `windowClosePolicy: Dock.ClosePanels` to close them instead. Non-closable panels always go back.
+- `dock.popOut(id, { width: 640, height: 480 })` says how large it is, and where the platform allows, `x` and `y` say where. Without them it is as large as the panel was.
+- A panel that moves between windows is never hidden on the way.
+
+To ask first, or to do something else with the panels, handle the signal:
+
+```qml
+onPopOutClosing: event => {
+    if (!event.panelIds.some(hasUnsavedEdits))
+        return                     // windowClosePolicy decides
+    event.accepted = false         // the window stays, until its last panel leaves
+    confirmClose(() => closePanels(event.panelIds))
+}
+```
+
+`raiseWindow()` on any area brings its window to the front, also when it is
+minimized. `panel("log").dockArea.raiseWindow()` shows the window the log is in.
 
 Set `floatable: false` on a panel to keep it in the main window. Set
 `allowPopOut: false` on the area to disable pop-outs throughout the app.
@@ -124,6 +140,7 @@ Restoring is forgiving, so layouts survive app updates:
 - Panels that exist now but aren't in the saved layout are placed by their hints. This covers panels added in a newer version of your app.
 - Panels listed in `closed` stay closed.
 - A non-floatable panel is never restored into a pop-out window.
+- A pop-out window that is open, and in the saved layout, stays open and moves to its saved place. `restoreLayout(layout, { keepGeometry: true })` leaves it where it is, which suits an undo.
 - `restoreLayout` returns `false`, and changes nothing, for invalid JSON or an unknown `version`.
 
 ## Panels created at runtime

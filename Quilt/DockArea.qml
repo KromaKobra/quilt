@@ -118,6 +118,14 @@ Item {
     // stay open go back to their own.
     signal panelsPulledShut(event: var)
 
+    // Main area: the user is closing a pop-out window. `event` has
+    //   window     the window
+    //   panelIds   the panels in it
+    //   accepted   set it to false to keep the window open, or to close or move
+    //              its panels yourself, now or later: it goes with its last one
+    // Otherwise windowClosePolicy says what becomes of the panels.
+    signal popOutClosing(event: var)
+
     // ---------------------------------------------------------------------
     //  API (forwards to the shared manager)
     //
@@ -135,14 +143,35 @@ Item {
     // Several panels as one change.
     function closePanels(panelIds, side) { if (manager) manager.closePanels(panelIds, side); }
     // Move a panel into a new pop-out window; returns that window's DockArea.
-    function popOut(panelId) { return manager ? manager.popOut(panelId) : null; }
+    // `geometry` (optional) has any of x, y, width, height and maximized. What it
+    // leaves out is as the panel was.
+    function popOut(panelId, geometry) { return manager ? manager.popOut(panelId, geometry) : null; }
     // Maximize the panel's tab group within its window, or restore it.
     function toggleMaximized(panelId) { if (manager) manager.toggleMaximized(panelId); }
     // Save the whole arrangement (all windows) as a plain JS object; restore
-    // one; or go back to defaultLayout plus the panels' hints.
+    // one; or go back to defaultLayout plus the panels' hints. A pop-out that is
+    // open and in the state stays open. With `options.keepGeometry` it also stays
+    // where it is and as large.
     function saveLayout() { return manager ? manager.saveLayout() : null; }
-    function restoreLayout(state) { return manager ? manager.restoreLayout(state) : false; }
+    function restoreLayout(state, options) { return manager ? manager.restoreLayout(state, options) : false; }
     function resetLayout() { if (manager) manager.resetLayout(); }
+
+    // Runs a function that changes the layouts of several areas, as one change
+    // (see DockManager.batch).
+    function batch(changes) { if (manager) manager.batch(changes); }
+
+    // Brings the window this area is in to the front, the main window included,
+    // and out of the taskbar if it was minimized. (On Wayland that takes a
+    // compositor that lets applications activate their own windows, as most do.)
+    function raiseWindow() {
+        const w = Window.window;
+        if (!w)
+            return;
+        if (w.visibility === Window.Minimized)
+            w.visibility = _visibility;
+        w.raise();
+        w.requestActivate();
+    }
 
     // Registers a panel created at runtime (e.g. with Component.createObject).
     // It opens unless `open` is false (default: the panel's openOnStart).
@@ -170,10 +199,17 @@ Item {
     property int _geometryRevision: 0           // bumped when sizes change without the structure changing (split drags)
     property var _stackItems: ({})              // stackId -> DockStack
     property var _placed: ({})                  // panelIds placed here last time
+    property var _held: ({})                    // where the stacks were before the change that is being made
     property var _resizeState: null             // the split-line drag in progress (see beginResize)
     readonly property SplitPull _pull: pull     // a panel being pulled shut by that drag
     property var _target: null                  // current drop target while dragging
     property bool _dragOver: false              // a panel drag is over this area
+    property int _visibility: Window.Windowed   // how the window shows when it isn't minimized or hidden
+    Window.onVisibilityChanged: {
+        const now = Window.visibility;
+        if (now !== Window.Minimized && now !== Window.Hidden)
+            _visibility = now;
+    }
 
     // A panel's size limits, in the shape LayoutTree's functions expect.
     function _constraints(panelId) {
@@ -213,8 +249,13 @@ Item {
 
     // Replaces the tree with fn(tree) and brings the view up to date.
     // Geometry changes animate unless `animate` is false. This is the ONLY way
-    // the tree changes, so everything that must follow a change is done here.
+    // the tree changes, so everything that must follow a change is done here,
+    // or in _letGo().
     function mutate(fn, animate) {
+        // Until its panels are somewhere else, a stack that goes is still there. They
+        // would notice if it wasn't, and be hidden and shown again.
+        if (!Object.keys(_held).length)
+            _held = geometry.rects;
         root = fn(root);
         // A maximized group that no longer exists can't stay maximized.
         if (maximizedStackId && !Tree.findStack(root, maximizedStackId))
@@ -232,7 +273,8 @@ Item {
         // An emptied pop-out window closes itself (the manager does it shortly).
         if (!isMain && !root)
             manager.scheduleCleanup();
-        manager.layoutChanged();
+        // This calls _letGo(), now or at the end of a batch.
+        manager.changed(area);
     }
 
     // Makes a panel the visible tab of its group, and the active panel.
@@ -284,27 +326,23 @@ Item {
         return { x: g.x + 32, y: g.y + 32, width: r.width, height: r.height };
     }
 
-    // Brings the stack items in line with the tree. `stackModel` (a ListModel)
-    // lists the stack ids the Repeater should show; it is changed by id (only
-    // additions and removals), so existing DockStacks are kept, not rebuilt.
+    // Brings the stack items in line with the tree, in two halves: _sync() makes
+    // what is new and moves panels in, and _letGo() drops what is gone. Between
+    // the two another area can take a panel over (see DockManager.batch).
+    // `stackModel` (a ListModel) lists the stack ids the Repeater should show; it
+    // is changed by id (only additions and removals), so existing DockStacks are
+    // kept, not rebuilt.
     function _sync() {
-        const ids = Tree.stackIds(root);
-        const want = {};
-        ids.forEach(id => { want[id] = true; });
         const have = {};
         for (let i = 0; i < stackModel.count; ++i)
             have[stackModel.get(i).stackId] = true;
-        // New stacks first, then move panels in, then drop old stacks, so a
-        // panel is never left inside a delegate that is being destroyed.
-        ids.forEach(id => { if (!have[id]) stackModel.append({ stackId: id }); });
+        // New stacks first, then move panels in. Old stacks go last, so a panel
+        // is never left inside a delegate that is being destroyed.
+        Tree.stackIds(root).forEach(id => { if (!have[id]) stackModel.append({ stackId: id }); });
         _placePanels();
-        for (let i = stackModel.count - 1; i >= 0; --i)
-            if (!want[stackModel.get(i).stackId])
-                stackModel.remove(i);
     }
 
-    // Moves every panel into the DockStack that should show it, and parks the
-    // panels that left this area (see DockManager.parkPanel).
+    // Moves every panel into the DockStack that should show it.
     function _placePanels() {
         const now = {};
         Tree.stacks(root).forEach(s => {
@@ -332,15 +370,29 @@ Item {
                 p.visible = p._current;
             });
         });
-        // Panels placed here last time but not now have left this area. If no other
-        // area took them (_area still points here), they were closed: park them.
+        // The ones that left are still in here until _letGo().
+        _placed = Object.assign({}, _placed, now);
+    }
+
+    // Parks the panels that left this area (see DockManager.parkPanel) and drops
+    // the stacks that are gone.
+    function _letGo() {
+        const here = {};
+        Tree.panelIds(root).forEach(id => { here[id] = true; });
+        // If another area took a panel, its _area says so. Otherwise it was closed.
         // `for (const pid in obj)` loops over an object's keys.
         for (const pid in _placed) {
             const p = panel(pid);
-            if (!now[pid] && p && p._area === area)
+            if (!here[pid] && p && p._area === area)
                 manager.parkPanel(p);
         }
-        _placed = now;
+        _placed = here;
+        const want = {};
+        Tree.stackIds(root).forEach(id => { want[id] = true; });
+        for (let i = stackModel.count - 1; i >= 0; --i)
+            if (!want[stackModel.get(i).stackId])
+                stackModel.remove(i);
+        _held = {};
     }
 
     // ---- split handles (the gaps between panels, dragged to resize) ----
