@@ -68,8 +68,10 @@ a `floatable: false` panel can't leave the main window.
 
 Set `style.pullToClose: true` to let people pull a panel shut. A split line
 that has pushed a panel to its minimum can be pulled on: the panel resists,
-snaps shut 60 px further, and closes if it is let go there. Pulling back opens
-it again. The neighbour across the line gets the space.
+snaps shut once the pointer is halfway across it, and closes if it is let go
+there. That takes at least 60 px, however small the panel is, so making one
+small in a quick move doesn't close it. Pulling back opens it again. The
+neighbour across the line gets the space.
 
 What snaps shut closes: every panel along the line, and every tab of a group.
 Ctrl-dragging moves a single segment of a line, and closes one group at most.

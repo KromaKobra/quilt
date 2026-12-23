@@ -888,6 +888,9 @@ function restoreResize(state) {
 // closes if it is let go there. Going back opens it again, and all of that can
 // be repeated before the release. Several panels along the line do it as one.
 //
+// It takes a pull to the middle of the panel. Someone who makes a panel small in
+// one quick move goes well past its minimum, and that should not close it.
+//
 // `past` is always how far the pointer is beyond the minimum, in pixels: never
 // how far the panel has given way. The state is a plain object:
 //   shut, size, progress   what to show: `size` is the panel's, `progress`
@@ -897,15 +900,23 @@ function restoreResize(state) {
 //                          It then resists from `rest`, the least the pointer
 //                          has been past it since
 
-var PULL_SHUT = 60;     // it snaps shut this far past the minimum...
+var PULL_SHUT = 0.5;    // it snaps shut this far across the panel at its minimum,
+var PULL_LEAST = 60;    // and never sooner than this many px past the minimum...
 var PULL_AGAIN = 40;    // ...or this far from where it opened, if that is further
 var PULL_BACK = 64;     // it opens again this far back from the furthest point,
-var PULL_NEAR = 40;     // and always this close to the minimum
-var PULL_GIVE = 24;     // the most it gives way
+var PULL_NEAR = 20;     // and always this far before the place where it shuts
+var PULL_GIVE = 0.4;    // the most it gives way, as a part of the way there
 
-// How far something held back moves for a pointer that moved `distance`.
-function _resisted(distance) {
-    return PULL_GIVE * (1 - Math.exp(-0.65 * Math.max(0, distance) / PULL_GIVE));
+// How far past `minimum` a panel snaps shut.
+function pullDistance(minimum) {
+    return Math.max(PULL_LEAST, PULL_SHUT * minimum);
+}
+
+// How far something held back moves for a pointer that moved `distance`, when it
+// lets go after `whole`. It keeps moving on the way there, so it never seems stuck.
+function _resisted(distance, whole) {
+    var most = PULL_GIVE * whole;
+    return most * (1 - Math.exp(-0.65 * Math.max(0, distance) / most));
 }
 
 function startPull() {
@@ -914,27 +925,28 @@ function startPull() {
 
 // Brings a pull up to date with the pointer. `minimum` is the panel's.
 function followPull(state, past, minimum) {
+    var whole = pullDistance(minimum);
     if (past <= 0)
         state.ahead = false;
-    if (state.shut && past <= Math.max(PULL_NEAR, state.deepest - PULL_BACK)) {
+    if (state.shut && past <= Math.max(whole - PULL_NEAR, state.deepest - PULL_BACK)) {
         state.shut = false;
         state.ahead = past > 0;
         state.rest = past;
-    } else if (!state.shut && past >= (state.ahead ? Math.max(PULL_SHUT, state.rest + PULL_AGAIN) : PULL_SHUT)) {
+    } else if (!state.shut && past >= (state.ahead ? Math.max(whole, state.rest + PULL_AGAIN) : whole)) {
         state.shut = true;
         state.deepest = past;
     }
     state.progress = 0;
     if (state.shut) {
         state.deepest = Math.max(state.deepest, past);
-        state.size = _resisted(state.deepest - past);
+        state.size = _resisted(state.deepest - past, whole);
         return;
     }
     if (state.ahead)
         state.rest = Math.min(state.rest, past);
     var from = state.ahead ? state.rest : 0;
-    var limit = state.ahead ? Math.max(PULL_SHUT, state.rest + PULL_AGAIN) : PULL_SHUT;
-    state.size = minimum - _resisted(past - from);
+    var limit = state.ahead ? Math.max(whole, state.rest + PULL_AGAIN) : whole;
+    state.size = minimum - _resisted(past - from, whole);
     state.progress = Math.max(0, Math.min(1, (past - from) / (limit - from)));
 }
 

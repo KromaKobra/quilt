@@ -376,35 +376,49 @@ TestCase {
     // ---- pulling a split line past a panel's minimum ---------------------------
 
     // Follows a pointer to each of these distances past a minimum of 220 px.
-    function pulled(...distances) {
+    function pulled(...distances) { return pulledAt(220, ...distances); }
+    function pulledAt(minimum, ...distances) {
         const state = Tree.startPull();
-        distances.forEach(past => Tree.followPull(state, past, 220));
+        distances.forEach(past => Tree.followPull(state, past, minimum));
         return state;
     }
 
-    // How far a panel gives way for a pointer that far on.
-    function give(distance) { return 24 * (1 - Math.exp(-0.65 * distance / 24)); }
+    // How far such a panel gives way for a pointer that far on.
+    function give(distance) { return 44 * (1 - Math.exp(-0.65 * distance / 44)); }
 
     function test_pull_gives_way_less_and_less() {
         compare(pulled(0).size, 220);
         fuzzyCompare(pulled(10).size, 220 - give(10), 0.001);
-        fuzzyCompare(pulled(59).size, 220 - give(59), 0.001);
+        fuzzyCompare(pulled(109).size, 220 - give(109), 0.001);
         const first = 220 - pulled(10).size, second = pulled(10).size - pulled(20).size;
         verify(first > second && second > 0);
-        verify(220 - pulled(59).size < 24);
+        // It still moves shortly before it shuts, so that it never seems stuck.
+        verify(pulled(80).size - pulled(100).size > 3);
     }
 
-    function test_pull_snaps_shut_and_open() {
-        verify(!pulled(59).shut);
-        verify(pulled(60).shut);
-        compare(pulled(60).size, 0);
-        // Within 40 px of the minimum it is open again...
-        verify(pulled(60, 41).shut);
-        verify(!pulled(60, 40).shut);
-        // ...and so it is 64 px back from the furthest the pointer got.
-        verify(pulled(160, 97).shut);
-        verify(!pulled(160, 96).shut);
-        verify(pulled(100, 160, 97).shut);
+    function test_pull_shuts_halfway_across_the_panel() {
+        verify(!pulled(109).shut);
+        verify(pulled(110).shut);
+        compare(pulled(110).size, 0);
+        verify(!pulledAt(400, 199).shut);
+        verify(pulledAt(400, 200).shut);
+        // A small one takes 60 px all the same, or it would shut too easily.
+        for (const minimum of [120, 80, 44]) {
+            verify(!pulledAt(minimum, 59).shut);
+            verify(pulledAt(minimum, 60).shut);
+        }
+    }
+
+    function test_pull_opens_on_the_way_back() {
+        // 20 px before the middle of the panel...
+        verify(pulled(110, 91).shut);
+        verify(!pulled(110, 90).shut);
+        verify(pulledAt(120, 60, 41).shut);
+        verify(!pulledAt(120, 60, 40).shut);
+        // ...or 64 px back from the furthest the pointer got.
+        verify(pulled(200, 137).shut);
+        verify(!pulled(200, 136).shut);
+        verify(pulled(120, 200, 137).shut);
     }
 
     function test_pull_shows_the_way_back_while_shut() {
@@ -413,23 +427,23 @@ TestCase {
     }
 
     function test_pull_resists_again_from_where_it_opened() {
-        compare(pulled(160, 96).size, 220);
-        fuzzyCompare(pulled(160, 96, 106).size, 220 - give(10), 0.001);
-        // It takes 40 px more to shut it again, or 60 px past the minimum if that is further.
-        verify(!pulled(160, 96, 135).shut);
-        verify(pulled(160, 96, 136).shut);
-        verify(!pulled(160, 96, 10, 59).shut);
-        verify(pulled(160, 96, 10, 60).shut);
+        compare(pulled(200, 136).size, 220);
+        fuzzyCompare(pulled(200, 136, 146).size, 220 - give(10), 0.001);
+        // It takes 40 px more to shut it again, or half the panel if that is further.
+        verify(!pulled(200, 136, 175).shut);
+        verify(pulled(200, 136, 176).shut);
+        verify(!pulled(200, 136, 10, 109).shut);
+        verify(pulled(200, 136, 10, 110).shut);
         // Once the pointer has been back to the minimum it starts over.
-        fuzzyCompare(pulled(160, 0, 10).size, 220 - give(10), 0.001);
+        fuzzyCompare(pulled(200, 0, 10).size, 220 - give(10), 0.001);
     }
 
     function test_pull_progress() {
         compare(pulled(0).progress, 0);
-        compare(pulled(30).progress, 0.5);
-        compare(pulled(60).progress, 0);
-        compare(pulled(160, 96).progress, 0);
-        compare(pulled(160, 96, 116).progress, 0.5);
+        compare(pulled(55).progress, 0.5);
+        compare(pulled(110).progress, 0);
+        compare(pulled(200, 136).progress, 0);
+        compare(pulled(200, 136, 156).progress, 0.5);
     }
 
     // The panels that each direction of a line would close. `states` are its handles.

@@ -807,6 +807,20 @@ Item {
             compare(panelsOf(g), ["a", "b", "c"]);
         }
 
+        // Someone who makes a panel small in one quick move goes well past its minimum.
+        function test_overshooting_does_not_close_a_panel() {
+            const g = pullable(three);
+            g.panel("a").minimumWidth = 240;
+            const wide = widthOf(g, "a");
+            pull(g, "a", true, [-wide + 240 - 110])();
+            tryVerify(() => !g.resizing && !g.settling);
+            compare(panelsOf(g), ["a", "b", "c"]);
+            compare(widthOf(g, "a"), 240);
+            pull(g, "a", true, [-130])();
+            tryVerify(() => !g.resizing);
+            compare(panelsOf(g), ["b", "c"]);
+        }
+
         function test_reduced_motion_does_not_spring() {
             Theme.reduceMotion = true;
             const g = pullable(three), room = widthOf(g, "a") - 120;
@@ -883,7 +897,7 @@ Item {
         function test_panels_with_other_minimums_close_together() {
             const g = pullable(gridRows);
             g.panel("a").minimumWidth = 240;
-            const letGo = pull(g, "a", true, [-widthOf(g, "a") + 240 - 30, -widthOf(g, "a") + 240 - 70]);
+            const letGo = pull(g, "a", true, [-widthOf(g, "a") + 240 - 30, -widthOf(g, "a") + 240 - 130]);
             tryVerify(() => widthOf(g, "a") === 0 && widthOf(g, "c") === 0);
             letGo();
             tryVerify(() => !g.resizing);
