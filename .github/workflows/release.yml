@@ -32,7 +32,17 @@ jobs:
       - name: Verify asset set and prepare notes
         run: |
           set -euo pipefail
-          sed "s/@VERSION@/$VERSION/g" .github/release-notes.md > dist/RELEASE.md
+          # The notes are the version's changelog; v1.1.0-rc.1 uses v1.1.0.md.
+          # GitHub shows the title itself, and needs whole URLs for links.
+          changelog="docs/changelog/v${VERSION%%-*}.md"
+          [[ -s "$changelog" ]] || { echo "::error::$changelog is missing or empty"; exit 1; }
+          ref=$GITHUB_SHA
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then ref=$GITHUB_REF_NAME; fi
+          docs="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$ref/docs"
+          sed -E -e '1{/^# /d}' \
+            -e "s#\]\(\.\./#]($docs/#g" \
+            -e "s#\]\((v[0-9][^):/]*\.md)#]($docs/changelog/\1#g" \
+            "$changelog" > dist/RELEASE.md
           cd dist
           files=(quilt-*.zip)
           [[ ${#files[@]} == 2 ]]

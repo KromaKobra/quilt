@@ -8,8 +8,10 @@ create a GitHub release draft. Publication is always manual.
 ## Prepare the release
 
 1. Set `project(Quilt VERSION 1.0.0 LANGUAGES CXX)` in the root CMake file.
-   Update the versions in the installation examples and edit
-   [the notes](../.github/release-notes.md). Keep `@VERSION@` for substitution.
+   Update the versions in the installation examples. Write the version's
+   [changelog](changelog/), named like `v1.0.0.md`, and give it the release
+   date. It becomes the release notes. Prereleases use the same file:
+   `v1.1.0-rc.1` takes `v1.1.0.md`.
 2. Commit the framework, packaging, workflows and documentation together.
    Push to `main` or merge a reviewed pull request. Check that GitHub Actions is
    enabled and the repository allows the draft job to request `contents: write`.
@@ -62,7 +64,7 @@ Check existing saved layouts and parameter data when changing persistence.
 Private implementation types are outside this policy. Binary compatibility
 is limited to the [documented kit](prebuilt.md).
 
-When changing the Qt matrix, update the expected filenames in Release,
-the notes and SDK guide together. The [installer](../.github/install-qt.cmake)
+When changing the Qt matrix, update the expected filenames in Release
+and the SDK guide together. The [installer](../.github/install-qt.cmake)
 reads Qt's kit-specific archive layout, including the separate Windows
 compiler repository. Rehearse every matrix change before tagging.
